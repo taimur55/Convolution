@@ -1,0 +1,2429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Convolution from the Ground Up</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A self-paced, 60-minute interactive lesson on convolution for signals and systems students. Edit short sequences and step through scale-and-stack, flip-and-slide and polynomial views, slide continuous shapes past each other, try image kernels and dice sums, then work practice problems with hints and solutions. Also known as a convolution tutorial, convolution explorer or impulse response lesson.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: a sticky progress bar over one reading column (68ch) that widens to 1040px for the lab panels.
+   Colour encodes role, everywhere: x = blue, h = orange, y = green, products and overlap = purple. */
+:root{
+  --bg:#F4F6FA; --surface:#FFFFFF; --sunk:#EAEFF6; --ink:#16203A; --muted:#566077; --line:#D6DDE8;
+  --btn:#16203A; --btn-ink:#FFFFFF;
+  --sx:#2563EB; --sx-soft:#DDE8FD; --sx-text:#1C4FC4;
+  --sh:#E8730C; --sh-soft:#FDE8D3; --sh-text:#A94A00;
+  --sy:#0B8F63; --sy-soft:#D3F0E4; --sy-text:#07714E;
+  --sp:#8B3FE0; --sp-soft:#EADCFB; --sp-text:#7127C2;
+  --bad:#C62F34; --bad-soft:#FADEDE; --good:#07714E; --good-soft:#D3F0E4;
+  --focus:#2563EB;
+  --f-display:"Space Grotesk",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E131C; --surface:#161D2A; --sunk:#1E2736; --ink:#E6EBF4; --muted:#9AA6BB; --line:#2B3547;
+    --btn:#E6EBF4; --btn-ink:#0E131C;
+    --sx:#5B9BFF; --sx-soft:#1B2D4D; --sx-text:#8DB8FF;
+    --sh:#FFA04A; --sh-soft:#4A2C12; --sh-text:#FFB878;
+    --sy:#34D399; --sy-soft:#0F3B2D; --sy-text:#5FE3B0;
+    --sp:#C084FC; --sp-soft:#3A2557; --sp-text:#D3A8FF;
+    --bad:#FF7A80; --bad-soft:#4A1E21; --good:#5FE3B0; --good-soft:#0F3B2D;
+    --focus:#8DB8FF;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E131C; --surface:#161D2A; --sunk:#1E2736; --ink:#E6EBF4; --muted:#9AA6BB; --line:#2B3547;
+  --btn:#E6EBF4; --btn-ink:#0E131C;
+  --sx:#5B9BFF; --sx-soft:#1B2D4D; --sx-text:#8DB8FF;
+  --sh:#FFA04A; --sh-soft:#4A2C12; --sh-text:#FFB878;
+  --sy:#34D399; --sy-soft:#0F3B2D; --sy-text:#5FE3B0;
+  --sp:#C084FC; --sp-soft:#3A2557; --sp-text:#D3A8FF;
+  --bad:#FF7A80; --bad-soft:#4A1E21; --good:#5FE3B0; --good-soft:#0F3B2D;
+  --focus:#8DB8FF;
+  color-scheme:dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.62;margin:0;-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+.wrap{max-width:1072px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3,h4{font-family:var(--f-display);line-height:1.15;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(2.1rem,5.4vw,3.4rem);font-weight:700}
+h2{font-size:clamp(1.55rem,3.4vw,2.1rem);font-weight:700}
+h3{font-size:1.18rem;font-weight:700;margin-top:1.8rem}
+h4{font-size:1rem;font-weight:700;margin-top:1.2rem}
+p{margin:.75rem 0}
+a{color:var(--sx-text)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.prose{max-width:68ch}
+.muted{color:var(--muted)}
+.small{font-size:.875rem}
+.mono{font-family:var(--f-mono);font-size:.92em}
+ul,ol{padding-left:1.3rem;margin:.6rem 0}
+li{margin:.25rem 0}
+code{font-family:var(--f-mono);font-size:.9em;background:var(--sunk);padding:.08em .35em;border-radius:4px}
+.sx{color:var(--sx-text)} .sh{color:var(--sh-text)} .sy{color:var(--sy-text)} .sp{color:var(--sp-text)}
+.good{color:var(--good)} .bad{color:var(--bad)}
+
+/* top bar */
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);border-bottom:1px solid var(--line)}
+.topbar .wrap{padding-block:.55rem}
+.tb-row{display:flex;align-items:center;gap:.9rem;flex-wrap:wrap}
+.tb-title{font-family:var(--f-display);font-weight:700;font-size:1rem;margin-right:auto;white-space:nowrap}
+.tb-stat{font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter{flex:1 1 140px;min-width:120px;max-width:340px;height:8px;background:var(--sunk);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.meter>i{display:block;height:100%;width:0;background:var(--sy);transition:width .35s ease}
+.nav{display:flex;gap:.4rem;overflow-x:auto;padding:.5rem 0 .1rem;scrollbar-width:thin}
+.nav a{flex:0 0 auto;text-decoration:none;color:var(--ink);font-size:.82rem;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:.22rem .7rem;white-space:nowrap}
+.nav a b{font-family:var(--f-mono);font-weight:500;margin-right:.3rem;color:var(--muted)}
+.nav a[aria-current="true"]{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.nav a[aria-current="true"] b{color:inherit}
+.nav a.done::after{content:" \2713";color:var(--sy-text);font-weight:700}
+.nav a.done[aria-current="true"]::after{color:inherit}
+
+/* hero */
+.hero{padding-block:2.6rem 1.4rem}
+.eyebrow{font-family:var(--f-mono);font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lead{font-size:1.15rem;max-width:62ch;color:var(--ink)}
+.hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-top:1.4rem}
+.legend{display:flex;flex-wrap:wrap;gap:.5rem 1.1rem;margin:.4rem 0 0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:.4rem;font-size:.9rem;margin:0}
+.dot{width:.8rem;height:.8rem;border-radius:50%;display:inline-block;flex:0 0 auto}
+.dot.x{background:var(--sx)} .dot.h{background:var(--sh)} .dot.y{background:var(--sy)} .dot.p{background:var(--sp)}
+
+/* sections */
+.sec{padding-block:2.6rem;border-top:1px solid var(--line);scroll-margin-top:112px}
+.sec-head{margin-bottom:.4rem}
+.sec-head .eyebrow{margin-bottom:.35rem}
+.sec-foot{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;margin-top:2rem;padding-top:1rem;border-top:1px dashed var(--line)}
+.sec-foot .grow{margin-right:auto}
+
+/* panels and controls */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:1rem 0;min-width:0}
+.panel.lab{padding:18px 20px}
+.lab-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem 1rem;margin-bottom:.4rem}
+.lab-title h3{margin:0}
+.callout{background:var(--sunk);border-radius:10px;padding:12px 16px;margin:1rem 0;max-width:68ch}
+.callout p:first-child{margin-top:0} .callout p:last-child{margin-bottom:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:1rem 0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.card h4{margin-top:0}
+.card p{margin:.4rem 0 0;font-size:.95rem}
+.btn{font:inherit;font-size:.9rem;font-weight:500;cursor:pointer;background:var(--btn);color:var(--btn-ink);border:1px solid var(--btn);border-radius:8px;padding:.42rem .9rem;line-height:1.3}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{background:var(--sunk)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn[aria-pressed="true"]{background:var(--sy);border-color:var(--sy);color:#fff}
+:root[data-theme="dark"] .btn[aria-pressed="true"]{color:#06261c}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn[aria-pressed="true"]{color:#06261c}}
+.ctrls{display:flex;flex-wrap:wrap;gap:.5rem .7rem;align-items:center;margin:.7rem 0}
+.ctrls input[type=range]{flex:1 1 180px;min-width:120px;accent-color:var(--sp)}
+.ctrls output,.stat{font-family:var(--f-mono);font-size:.88rem;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.chip{font:inherit;font-size:.85rem;cursor:pointer;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:.25rem .8rem}
+.chip:hover{background:var(--sunk)}
+.chip[aria-pressed="true"]{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--sunk);border-radius:10px;padding:4px;margin:.9rem 0 .4rem;width:fit-content;max-width:100%}
+.seg button{font:inherit;font-size:.9rem;font-weight:500;cursor:pointer;border:0;background:transparent;color:var(--muted);border-radius:7px;padding:.4rem .85rem}
+.seg button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.field{display:flex;flex-direction:column;gap:.25rem;min-width:0;flex:1 1 220px}
+.field label{font-size:.85rem;font-weight:600}
+.field label span{font-weight:400;color:var(--muted)}
+input[type=text],input[type=number],select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.42rem .65rem;min-width:0;width:100%}
+input.seqin{font-family:var(--f-mono);font-size:1rem}
+input.seqin.in-x{border-color:var(--sx);background:var(--sx-soft)}
+input.seqin.in-h{border-color:var(--sh);background:var(--sh-soft)}
+textarea{min-height:5.5rem;resize:vertical}
+.rowf{display:flex;flex-wrap:wrap;gap:12px 16px}
+.err{color:var(--bad);font-size:.88rem;min-height:1.3em;margin:.3rem 0 0}
+.cap{background:var(--sunk);border-radius:8px;padding:.55rem .8rem;font-size:.95rem;margin:.6rem 0}
+
+/* tables */
+.tablewrap{overflow-x:auto;max-width:100%;margin:.6rem 0}
+table{border-collapse:collapse;font-size:.92rem}
+.t th,.t td{border:1px solid var(--line);padding:.38rem .7rem;text-align:left;vertical-align:top}
+.t th{background:var(--sunk);font-weight:600}
+.t.tight th,.t.tight td{padding:.3rem .55rem}
+.stk{font-family:var(--f-mono);font-size:.9rem}
+.stk th,.stk td{border:1px solid var(--line);padding:.32rem .55rem;text-align:center;min-width:2.7rem;font-variant-numeric:tabular-nums}
+.stk th{background:var(--sunk);font-weight:500}
+.stk td.lbl,.stk th.lbl{text-align:left;position:sticky;left:0;background:var(--surface);min-width:11.5rem;font-family:var(--f-body);font-size:.84rem;z-index:1}
+.stk th.lbl{background:var(--sunk)}
+.stk td.on{background:var(--sh-soft);color:var(--sh-text)}
+.stk tr.cur td.on{outline:2px solid var(--sh);outline-offset:-2px;font-weight:600}
+.stk td.off{color:var(--line)}
+.stk td.sum{background:var(--sy-soft);color:var(--sy-text);font-weight:600}
+.stk tr.cur td.lbl{font-weight:600}
+.grid td.cell{text-align:center;font-family:var(--f-mono);min-width:3rem;font-variant-numeric:tabular-nums}
+.grid td.cell.hl{outline:3px solid var(--sp);outline-offset:-3px;background:var(--sp-soft)!important;font-weight:600}
+.grid td.cell.d0{background:var(--sx-soft)} .grid td.cell.d1{background:var(--sh-soft)} .grid td.cell.d2{background:var(--sy-soft)}
+.grid th.hx{color:var(--sx-text)} .grid th.hh{color:var(--sh-text)}
+
+/* plots */
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:.7rem 0}
+.plot{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px 4px;min-width:0}
+.plot h4{margin:0 0 2px;font-size:.82rem;font-weight:600;color:var(--muted);font-family:var(--f-body)}
+.plot svg{display:block;width:100%;height:auto}
+.checks{display:grid;gap:.35rem;margin-top:.8rem;font-size:.92rem}
+.checks div{display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap}
+.tick{font-weight:700;color:var(--good)}
+.cross{font-weight:700;color:var(--bad)}
+.presets{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0;align-items:center}
+.presets .lbl{font-size:.85rem;color:var(--muted);margin-right:.2rem}
+
+/* math */
+.mi{display:inline-block}
+.md{overflow-x:auto;max-width:100%;padding:.3rem 0;margin:.5rem 0}
+.md svg,.mi svg{max-width:none}
+.mjx-container{max-width:100%}
+
+/* medicine */
+.hours{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.hours button{min-width:3rem}
+.tot{font-family:var(--f-mono);font-size:.88rem}
+
+/* stop and try */
+.try{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:1.4rem 0;max-width:760px}
+.try-head{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:.3rem}
+.tag{font-family:var(--f-mono);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;background:var(--btn);color:var(--btn-ink);border-radius:5px;padding:.15rem .5rem}
+.state{font-size:.85rem;color:var(--muted)}
+.state.ok{color:var(--good);font-weight:600}
+.try-q p:first-child{margin-top:.2rem}
+.tf{margin:.5rem 0}
+.tf label{display:block;font-size:.88rem;font-weight:600;margin-bottom:.2rem}
+.tf input.ok{border-color:var(--sy);background:var(--good-soft)}
+.tf input.bad{border-color:var(--bad);background:var(--bad-soft)}
+.tf .msg{font-size:.85rem;margin-top:.2rem;min-height:1.1em}
+.try-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}
+.try-hints{margin:.7rem 0 0;padding:0;list-style:none}
+.try-hints li{background:var(--sx-soft);border-radius:8px;padding:.45rem .75rem;margin:.35rem 0;font-size:.93rem}
+.try-sol{border-top:1px dashed var(--line);margin-top:.9rem;padding-top:.6rem;font-size:.95rem}
+.try-sol .lab-s{font-weight:700}
+.try .fb{margin-top:.6rem;font-size:.93rem}
+.selfck{display:flex;gap:.5rem;align-items:center;margin-top:.7rem;font-size:.92rem}
+.selfck input{width:auto}
+
+/* ladder */
+.ladder{display:grid;gap:10px;margin:1rem 0 1.4rem;max-width:760px}
+.rung{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.rung .n{font-family:var(--f-mono);font-size:.85rem;color:var(--muted);grid-row:1/3}
+.rung .bar{height:8px;background:var(--sunk);border-radius:99px;overflow:hidden}
+.rung .bar i{display:block;height:100%;background:var(--sy);width:0;transition:width .3s ease}
+.rung.full{border-color:var(--sy)}
+.rung b{display:block}
+.rung span.d{font-size:.9rem;color:var(--muted)}
+
+/* lti ref and mistakes */
+.refgrid{display:grid;gap:8px;margin:.6rem 0}
+details.ref{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:.55rem .9rem}
+details.ref summary{cursor:pointer;font-weight:500;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+details.ref[open] summary{margin-bottom:.35rem}
+details.ref p{margin:.3rem 0;font-size:.95rem}
+.pill{font-family:var(--f-mono);font-size:.72rem;border-radius:99px;padding:.08rem .55rem;letter-spacing:.04em;text-transform:uppercase}
+.pill.yes{background:var(--sy-soft);color:var(--sy-text)}
+.pill.no{background:var(--bad-soft);color:var(--bad)}
+.pill.k{background:var(--sunk);color:var(--muted)}
+
+/* continuous canvas */
+.cvwrap{position:relative;width:100%;margin:.6rem 0}
+canvas.cv{display:block;width:100%;height:340px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+canvas.px{image-rendering:pixelated;width:100%;max-width:300px;border:1px solid var(--line);border-radius:6px;background:#000;display:block}
+.track{display:flex;flex-wrap:wrap;gap:6px;margin:.6rem 0}
+.track span{font-size:.8rem;border:1px solid var(--line);border-radius:99px;padding:.15rem .7rem;color:var(--muted);background:var(--surface)}
+.track span.now{background:var(--sp);border-color:var(--sp);color:#fff;font-weight:600}
+:root[data-theme="dark"] .track span.now{color:#1b0b33}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .track span.now{color:#1b0b33}}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:.5rem 0}
+.readout div{background:var(--sunk);border-radius:8px;padding:.45rem .75rem;font-size:.92rem}
+.readout b{display:block;font-size:.74rem;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--f-mono)}
+.kgrid{display:grid;grid-template-columns:repeat(3,4.4rem);gap:5px}
+.kgrid input{text-align:center;font-family:var(--f-mono);padding:.4rem .2rem}
+.imgrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px;align-items:start;margin:.8rem 0}
+.imgrow h4{margin:0 0 .35rem;font-size:.85rem;color:var(--muted);font-family:var(--f-body);font-weight:600}
+.mini td,.mini th{border:1px solid var(--line);padding:.2rem .45rem;text-align:center;font-family:var(--f-mono);font-size:.82rem;font-variant-numeric:tabular-nums}
+.mini{display:inline-table;margin:.2rem .6rem .2rem 0}
+.mini caption{font-size:.74rem;color:var(--muted);text-align:left;font-family:var(--f-body);padding-bottom:2px}
+.sumbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:1rem 0}
+
+/* summary sheet */
+.sheet{background:var(--surface);border:2px solid var(--ink);border-radius:12px;padding:18px 22px;margin:1rem 0}
+.sheet h3{margin-top:0}
+.sheet .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px}
+.cmpcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:.7rem 0}
+.site-foot{padding-block:2.2rem 3rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
+@media (max-width:560px){
+  .panel.lab{padding:14px 12px}
+  .tb-title{font-size:.92rem}
+  .kgrid{grid-template-columns:repeat(3,3.7rem)}
+}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem;font-family:sans-serif">This lesson needs JavaScript for its interactive parts.</p></noscript>
+
+<div class="topbar" role="banner">
+  <div class="wrap">
+    <div class="tb-row">
+      <span class="tb-title">Convolution from the Ground Up</span>
+      <div class="meter" role="progressbar" aria-label="Minutes completed" aria-valuemin="0" aria-valuemax="60" aria-valuenow="0" id="meter"><i id="meterFill"></i></div>
+      <span class="tb-stat" id="barTxt">0 of 60 min done</span>
+      <span class="tb-stat" id="timerTxt" aria-label="Elapsed time">0:00</span>
+      <button class="btn ghost" id="timerBtn" type="button">Start timer</button>
+    </div>
+    <nav class="nav" id="nav" aria-label="Parts of the lesson"></nav>
+  </div>
+</div>
+
+<main class="wrap">
+
+<header class="hero" id="top">
+  <p class="eyebrow">Signals and systems &middot; self-paced &middot; about 60 minutes</p>
+  <h1>Convolution from the Ground Up</h1>
+  <p class="lead">Start with echoes and blurry photos. Finish able to compute a convolution by hand, draw it, and explain why it is the right operation for any linear, time-invariant system. Nothing here needs more than arithmetic until Part 5, and even there the calculus is just &ldquo;area under a curve&rdquo;.</p>
+
+  <div class="hero-grid">
+    <div class="panel">
+      <h3 style="margin-top:0">How to use this page</h3>
+      <ul>
+        <li>Keep pen and paper beside you. Convolution is learned by doing a few by hand.</li>
+        <li>Each <b>Stop and try</b> box is a short task. Have a go before you open a hint.</li>
+        <li>The labs are yours to break. Change the numbers and watch what happens.</li>
+        <li>Tick a part as complete when you finish it. The bar at the top tracks your minutes.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">Colour key</h3>
+      <p class="small muted" style="margin-top:.2rem">The same colours mean the same thing on every plot and table.</p>
+      <ul class="legend">
+        <li><span class="dot x"></span><span><b class="sx">x</b> the input</span></li>
+        <li><span class="dot h"></span><span><b class="sh">h</b> the impulse response</span></li>
+        <li><span class="dot y"></span><span><b class="sy">y</b> the output</span></li>
+        <li><span class="dot p"></span><span><b class="sp">products</b> and overlap</span></li>
+      </ul>
+      <h3 style="margin-top:1rem">Notation</h3>
+      <p class="small" style="margin-top:.3rem">Square brackets, <span class="mi">x[n]</span>, mean a list of values at whole-number times. Round brackets, <span class="mi">x(t)</span>, mean a smooth function of time. The star <span class="mi">\ast</span> means convolution, <i>not</i> multiplication.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 style="margin-top:0">By the end you will be able to</h3>
+    <ul>
+      <li>say in one sentence what convolution does, and why it is neither addition nor multiplication;</li>
+      <li>compute a discrete convolution three ways: scale and stack, flip and slide, and as polynomial multiplication;</li>
+      <li>sketch and compute the convolution of simple continuous shapes;</li>
+      <li>explain <i>why</i> an LTI system&rsquo;s output is its input convolved with its impulse response;</li>
+      <li>spot convolution in audio, images and probability.</li>
+    </ul>
+    <h3>Timetable</h3>
+    <div class="tablewrap"><table class="t tight" id="timetable"></table></div>
+  </div>
+</header>
+
+<!-- ============ PART 1 ============ -->
+<section class="sec" id="part-1" aria-labelledby="h-1">
+  <div class="sec-head"><p class="eyebrow">Part 1 &middot; about 4 min</p><h2 id="h-1">Why do we need convolution?</h2></div>
+  <div class="prose">
+    <p class="lead" style="font-size:1.1rem">Convolution answers one question: <b>if every moment of an input leaves behind its own delayed, scaled copy of a fixed response pattern, what do all those copies add up to?</b></p>
+    <p>Three everyday examples show why that question keeps appearing.</p>
+  </div>
+  <div class="cards">
+    <div class="card"><h4><span class="sh">A.</span> An echo</h4><p>Clap once in a large hall. You hear the clap, then a fading series of echoes. That pattern is the hall&rsquo;s <b>impulse response</b>: its reaction to one sharp tap. Speech is thousands of overlapping claps of different loudness at different moments. Each one triggers its own copy of the echo pattern, scaled by how loud it was and delayed to when it happened. What reaches your ear is all those copies added together. That sum is a convolution.</p></div>
+    <div class="card"><h4><span class="sh">B.</span> A blurry photo</h4><p>An out-of-focus camera turns every single point of light into a small blob. A photo is millions of points, each smeared into its own blob, and the blobs overlap and add. The blob shape is the impulse response (photographers call it the <i>point-spread function</i>). The blurry photo is the sharp photo convolved with the blob.</p></div>
+    <div class="card"><h4><span class="sh">C.</span> Medicine in the blood</h4><p>One tablet gives a concentration curve that rises quickly and fades over hours. Take tablets at different times and the curves overlap. The concentration at any moment is the sum of every earlier dose&rsquo;s curve, each read off at &ldquo;how long ago was that dose?&rdquo;. Try it below.</p></div>
+  </div>
+
+  <div class="panel lab" id="med" aria-labelledby="medT">
+    <div class="lab-title"><h3 id="medT">Lab 1 &middot; Stacking tablets</h3><span class="small muted">One tablet gives 4 units one hour after taking it, 2 units after two hours, 1 unit after three.</span></div>
+    <p class="small" style="margin:.2rem 0">Tap the hours when a tablet is taken. Each tablet&rsquo;s curve is a stacked slab; the full height is the total concentration.</p>
+    <div class="hours" id="medHours" role="group" aria-label="Hours when a tablet is taken"></div>
+    <div class="plot"><h4>Concentration at each hour (units)</h4><div id="medPlot"></div></div>
+    <p class="tot" id="medTot" aria-live="polite"></p>
+  </div>
+
+  <div class="prose">
+    <h3>The shared recipe</h3>
+    <ol>
+      <li>Find the system&rsquo;s response to a single sharp input (the impulse response).</li>
+      <li>Treat the real input as a pile of sharp inputs, each with its own size and time.</li>
+      <li>Give each one a delayed, scaled copy of the impulse response.</li>
+      <li>Add all the copies. The total is the output.</li>
+    </ol>
+    <p>Steps 2 to 4 are convolution. The rest of this lesson is about doing that cleanly, drawing it, and understanding why it is the right thing to do.</p>
+  </div>
+  <div class="try" data-id="S1"></div>
+</section>
+
+<!-- ============ PART 2 ============ -->
+<section class="sec" id="part-2" aria-labelledby="h-2">
+  <div class="sec-head"><p class="eyebrow">Part 2 &middot; about 3 min</p><h2 id="h-2">Convolution is not adding</h2></div>
+  <div class="prose">
+    <p>Adding or multiplying two signals works <i>one moment at a time</i>: the output at time <span class="mi">n</span> only uses the inputs at that same time <span class="mi">n</span>. Convolution mixes values from <i>different</i> times, so the output at <span class="mi">n</span> depends on the whole signal. That single difference is why convolution produces smearing, echoes and memory, and why addition never does.</p>
+  </div>
+  <div class="panel lab" aria-labelledby="cmpT">
+    <div class="lab-title"><h3 id="cmpT">Lab 2 &middot; Add, multiply, convolve</h3><span class="small muted">Same two lists, three different operations.</span></div>
+    <div class="rowf">
+      <div class="field"><label for="cmpX">x[n] <span>the first list</span></label><input type="text" id="cmpX" class="seqin in-x" value="1, 1, 1" autocomplete="off" spellcheck="false" inputmode="text"></div>
+      <div class="field"><label for="cmpH">h[n] <span>the second list</span></label><input type="text" id="cmpH" class="seqin in-h" value="1, 1, 1" autocomplete="off" spellcheck="false" inputmode="text"></div>
+    </div>
+    <p class="err" id="cmpErr" role="alert"></p>
+    <div class="cmpcards" id="cmpOut"></div>
+    <h4>The &ldquo;indices add up&rdquo; rule</h4>
+    <p class="small" style="margin-top:.2rem">Each convolution output <span class="mi">y[n]</span> collects every pair of positions <span class="mi">(i, j)</span>, one from <span class="mi">x</span> and one from <span class="mi">h</span>, whose positions add up to <span class="mi">n</span>.</p>
+    <div class="tablewrap"><table class="t tight" id="cmpPairs"></table></div>
+  </div>
+  <div class="prose">
+    <p>With <span class="mi">[1,1,1]</span> and <span class="mi">[1,1,1]</span>, adding and multiplying both give three values. Convolution gives <b>five</b>: <span class="mi">[1,2,3,2,1]</span>. There are more ways to reach the middle total than the ends, so the output rises then falls.</p>
+    <p><b>The same contrast with continuous shapes.</b> Take two rectangles, each 1 second wide and 1 high. Adding them gives a rectangle of height 2. Multiplying them gives a rectangle of height 1. Convolving them gives a <b>triangle</b>, 2 seconds wide and 1 high at its peak, because convolution measures <i>how much the two shapes overlap</i> as one slides past the other. You will see this happen in Part 5.</p>
+  </div>
+  <div class="try" data-id="S2"></div>
+</section>
+
+<!-- ============ PART 3 ============ -->
+<section class="sec" id="part-3" aria-labelledby="h-3">
+  <div class="sec-head"><p class="eyebrow">Part 3 &middot; about 15 min</p><h2 id="h-3">Discrete convolution: three ways to see it</h2></div>
+  <div class="prose">
+    <p>A discrete signal is just a list of numbers at times <span class="mi">n = 0, 1, 2, \dots</span>. The lab below computes the same convolution three ways. Start with <b>Scale and stack</b>, which is exactly the recipe from Part 1: give every input value its own scaled, delayed copy of <span class="mi">h</span>, then add the columns. No flipping, no formulas. Then try <b>Flip and slide</b>, the method used in exams, and <b>Polynomial</b>, which shows why the indices add up.</p>
+    <p>The preset &ldquo;Echo example&rdquo; has an impulse response <span class="mi">h = [4, 2, 1]</span>: a tap gives 4 now, 2 one step later, 1 two steps later, then nothing. The input is three taps, <span class="mi">x = [1, 3, 2]</span>.</p>
+  </div>
+
+  <div class="panel lab" id="explorer" aria-labelledby="exT">
+    <div class="lab-title"><h3 id="exT">Lab 3 &middot; Discrete convolution explorer</h3><span class="small muted">Edit either list (up to 8 numbers, commas or spaces; decimals and negatives are fine).</span></div>
+    <div class="rowf">
+      <div class="field"><label for="exX">x[n] <span>the input</span></label><input type="text" id="exX" class="seqin in-x" value="1, 3, 2" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="exH">h[n] <span>the impulse response</span></label><input type="text" id="exH" class="seqin in-h" value="4, 2, 1" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <p class="err" id="exErr" role="alert"></p>
+    <div class="presets" id="exPresets" role="group" aria-label="Presets"><span class="lbl">Presets:</span></div>
+    <div class="seg" role="tablist" aria-label="Method" id="exTabs">
+      <button type="button" role="tab" id="tab-stack" data-tab="stack" aria-selected="true">Scale and stack</button>
+      <button type="button" role="tab" id="tab-slide" data-tab="slide" aria-selected="false">Flip and slide</button>
+      <button type="button" role="tab" id="tab-poly" data-tab="poly" aria-selected="false">Polynomial</button>
+    </div>
+    <div id="exPane" role="tabpanel"></div>
+    <div class="checks" id="exChecks" aria-label="Sanity checks"></div>
+  </div>
+
+  <div class="prose">
+    <h3>The formula is that table in symbols</h3>
+    <p>The copy from input <span class="mi">k</span> contributes <span class="mi">x[k]\,h[n-k]</span> at time <span class="mi">n</span>: the input value, times <span class="mi">h</span> read off <span class="mi">n-k</span> steps after the tap. Adding the contributions of every <span class="mi">k</span> gives the <b>convolution sum</b>:</p>
+    <div class="md">y[n] = (x \ast h)[n] = \sum_{k=-\infty}^{\infty} x[k]\,h[n-k]</div>
+    <p>Read it aloud as: &ldquo;the output now is the sum, over every past input <span class="mi">k</span>, of the input at <span class="mi">k</span> times how strongly the system still remembers something that happened <span class="mi">n-k</span> steps ago.&rdquo; The number <span class="mi">n-k</span> is the <b>age</b> of the input, and <span class="mi">h</span> is a lookup table from age to remaining influence. In the sum, <span class="mi">k</span> is the counter that runs over every input, and <span class="mi">n</span> is held fixed while you add.</p>
+    <h3>Why does <span class="mi">h</span> get flipped?</h3>
+    <p>In <span class="mi">\sum_k x[k]\,h[n-k]</span>, the weight on input <span class="mi">x[k]</span> is <span class="mi">h</span> at age <span class="mi">n-k</span>. The most recent input (<span class="mi">k</span> close to <span class="mi">n</span>) has a small age, so it gets the <i>early</i> part of <span class="mi">h</span>. The oldest input has a large age, so it gets the <i>late</i> part. Laid out along the <span class="mi">k</span> axis with the present on the right, <span class="mi">h</span> therefore appears backwards: its start sits at <span class="mi">k=n</span> and its tail stretches left into the past. The flip is not a trick. It is the system&rsquo;s memory drawn along a timeline.</p>
+    <h3>Two views, one operation</h3>
+  </div>
+  <div class="tablewrap"><table class="t" style="max-width:760px">
+    <tr><th></th><th>Scale and stack</th><th>Flip and slide</th></tr>
+    <tr><td>Question asked</td><td>Where does each input send its influence?</td><td>What is influencing this output point?</td></tr>
+    <tr><td>Builds the output</td><td>All points at once, one input at a time</td><td>One point at a time</td></tr>
+    <tr><td>Best for</td><td>Understanding <i>why</i></td><td>Computing and sketching quickly</td></tr>
+  </table></div>
+  <div class="prose">
+    <p><b>Which signal do I flip?</b> Either. Convolution is commutative (<span class="mi">x \ast h = h \ast x</span>), so flip whichever is easier to draw.</p>
+  </div>
+  <div class="try" data-id="S3"></div>
+  <div class="try" data-id="S4"></div>
+</section>
+
+<!-- ============ PART 4 ============ -->
+<section class="sec" id="part-4" aria-labelledby="h-4">
+  <div class="sec-head"><p class="eyebrow">Part 4 &middot; about 6 min</p><h2 id="h-4">Convolution in images and probability</h2></div>
+  <div class="prose">
+    <p>The same operation shows up in very different clothes. In an image the input is a grid of pixels and the pattern is a small grid of weights called a <b>kernel</b> or <b>mask</b>. In probability the input is one distribution and the pattern is another. Both read &ldquo;thing <span class="mi">\ast</span> pattern = result&rdquo;.</p>
+    <h3>Images: a kernel slid over every pixel</h3>
+    <p>For each pixel: centre the kernel on it, multiply each of the 9 weights by the pixel underneath, add the 9 products, and write that sum as the output pixel. That is flip and slide in two dimensions.</p>
+  </div>
+
+  <div class="panel lab" id="imgDemo" aria-labelledby="imgT">
+    <div class="lab-title"><h3 id="imgT">Lab 4 &middot; Image kernels</h3><span class="small muted">Click a pixel in the output (or focus it and use the arrow keys) to see the nine products.</span></div>
+    <div class="presets" id="kPresets" role="group" aria-label="Kernel presets"><span class="lbl">Kernel:</span></div>
+    <div class="imgrow">
+      <div><h4>Input image (14 &times; 14, brightness 0 to 9)</h4><canvas id="cvIn" class="px" width="280" height="280" role="img" aria-label="Input image: a bright disc and a dimmer square"></canvas></div>
+      <div>
+        <h4>Kernel (3 &times; 3 weights)</h4>
+        <div class="kgrid" id="kGrid"></div>
+        <label class="small" style="display:flex;gap:.5rem;align-items:center;margin-top:.7rem"><input type="checkbox" id="flipK" style="width:auto"> Flip the kernel (true convolution)</label>
+        <p class="small muted" style="margin:.4rem 0 0" id="kNote"></p>
+      </div>
+      <div><h4 id="outH">Output image</h4><canvas id="cvOut" class="px" width="280" height="280" tabindex="0" role="img" aria-label="Output image. Click or use arrow keys to inspect a pixel"></canvas></div>
+    </div>
+    <div id="pixDetail" class="small" aria-live="polite"></div>
+  </div>
+
+  <div class="prose">
+    <h4>Why does a kernel like <span class="mi">[-1, 0, +1]</span> find edges?</h4>
+    <p>Try it on one row of pixels, centring the mask on each pixel in turn. Each output is (right neighbour) &minus; (left neighbour):</p>
+  </div>
+  <div class="tablewrap"><table class="t tight stk" style="max-width:640px">
+    <tr><th class="lbl">pixel position</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr>
+    <tr><td class="lbl">brightness</td><td>10</td><td>10</td><td>10</td><td>50</td><td>50</td><td>50</td></tr>
+    <tr><td class="lbl">output</td><td class="off">&middot;</td><td>0</td><td class="sy" style="font-weight:600">40</td><td class="sy" style="font-weight:600">40</td><td>0</td><td class="off">&middot;</td></tr>
+  </table></div>
+  <div class="prose">
+    <p>In a flat region the left and right neighbours are equal, so <span class="mi">-1 \times \text{left} + 1 \times \text{right} = 0</span>. At the dark-to-bright step the right neighbour is brighter than the left, so the output jumps to 40. The kernel stays silent on flat areas and lights up where brightness changes. In the lab, the red and teal outlines are the two signs of that response: one colour where brightness rises from left to right, the other where it falls.</p>
+    <p><b>A note on the flip.</b> The lab&rsquo;s default lays the weights straight onto the pixels, which is how most image software and neural-network libraries do it. A true convolution flips the kernel first. For an edge kernel like this one that only changes the sign of the result, and for a blur it changes nothing. Tick the box to see it. Strictly, the unflipped version is called <i>cross-correlation</i>; in a convolutional neural network the kernel is learned, so the network simply learns whichever orientation it needs.</p>
+  </div>
+  <div class="try" data-id="S5"></div>
+
+  <div class="prose">
+    <h3>Probability: adding independent random numbers</h3>
+    <p>There is a real theorem here: <b>if <span class="mi">X</span> and <span class="mi">Y</span> are independent random variables, the distribution of <span class="mi">X+Y</span> is the convolution of the distribution of <span class="mi">X</span> with the distribution of <span class="mi">Y</span>.</b> It is the same &ldquo;indices add up&rdquo; rule from Part 2: the chance that <span class="mi">X+Y=n</span> is the sum, over every pair of values that add to <span class="mi">n</span>, of <span class="mi">P(X=k)\,P(Y=n-k)</span>.</p>
+  </div>
+  <div class="panel lab" aria-labelledby="diceT">
+    <div class="lab-title"><h3 id="diceT">Lab 5 &middot; Dice by repeated convolution</h3><span class="small muted">Each extra die convolves the distribution with a flat one.</span></div>
+    <div class="rowf">
+      <div class="field" style="flex:0 1 190px"><label for="diceF">Faces on each die</label><select id="diceF"><option value="4">4</option><option value="6" selected>6</option><option value="8">8</option></select></div>
+      <div class="field" style="flex:1 1 260px"><label for="diceN">Number of dice: <b id="diceNv">2</b></label><input type="range" id="diceN" min="1" max="8" step="1" value="2" style="accent-color:var(--sp)"></div>
+    </div>
+    <div class="plot"><h4>Distribution of the total (tap or hover a bar)</h4><div id="diceOut"></div></div>
+    <p class="cap" id="diceRead" aria-live="polite"></p>
+    <p class="small">One die is flat. Two dice give a triangle, the same effect as the two rectangles in Part 2. Keep adding dice and the shape settles into a bell curve: the central limit theorem seen as repeated convolution.</p>
+  </div>
+
+  <div class="prose"><h3>What the three costumes have in common</h3></div>
+  <div class="tablewrap"><table class="t" style="max-width:820px">
+    <tr><th></th><th class="sx">Input</th><th class="sh">Pattern being slid</th><th class="sy">Output</th></tr>
+    <tr><td>Echo</td><td>speech</td><td>the room&rsquo;s echo pattern</td><td>what you hear</td></tr>
+    <tr><td>Image</td><td>sharp image</td><td>3 &times; 3 weight grid</td><td>blurred or edge-detected image</td></tr>
+    <tr><td>Probability</td><td>distribution of X</td><td>distribution of Y</td><td>distribution of X + Y</td></tr>
+  </table></div>
+</section>
+
+<!-- ============ PART 5 ============ -->
+<section class="sec" id="part-5" aria-labelledby="h-5">
+  <div class="sec-head"><p class="eyebrow">Part 5 &middot; about 8 min</p><h2 id="h-5">Continuous convolution: from sum to integral</h2></div>
+  <div class="prose">
+    <p>Continuous convolution is the discrete sum with the time steps made infinitely small, so the sum becomes an integral. Nothing new is added to the idea. Every past moment still leaves a scaled, delayed copy of <span class="mi">h</span>, and the copies add up.</p>
+    <p>Chop time into slices of width <span class="mi">\Delta</span>. The input during slice <span class="mi">k</span> is roughly a tap of size <span class="mi">x(k\Delta)\,\Delta</span> (height times width, the slice&rsquo;s area). Scale and stack from Part 3 gives</p>
+    <div class="md">y(t) \approx \sum_k x(k\Delta)\,h(t-k\Delta)\,\Delta</div>
+    <p>Let <span class="mi">\Delta</span> shrink to zero and the sum of thin slices becomes an area under a curve:</p>
+    <div class="md">y(t) = (x \ast h)(t) = \int_{-\infty}^{\infty} x(\tau)\,h(t-\tau)\,d\tau</div>
+    <p>Here <span class="mi">t</span> is the output time you want, held fixed during each integral, and <span class="mi">\tau</span> (&ldquo;tau&rdquo;) is the dummy variable that sweeps over all past moments. <span class="mi">h(t-\tau)</span> is <span class="mi">h</span> flipped and slid to <span class="mi">t</span>, exactly as in Part 3. The recipe is unchanged: <b>flip, slide, multiply, take the area</b>.</p>
+  </div>
+
+  <div class="panel lab" aria-labelledby="ctT">
+    <div class="lab-title"><h3 id="ctT">Lab 6 &middot; Slide and overlap</h3><span class="small muted">Drag <b>t</b>. The purple area is the overlap, and its size is the output <b>y(t)</b>.</span></div>
+    <div class="presets" id="ctPresets" role="group" aria-label="Presets"><span class="lbl">Presets:</span></div>
+    <div class="rowf">
+      <div class="field" style="flex:0 1 230px"><label for="ctX">Input <span class="mi">x(\tau)</span></label><select id="ctX"><option value="1">Rectangle, width 1</option><option value="2">Rectangle, width 2</option></select></div>
+      <div class="field" style="flex:0 1 260px"><label for="ctH">Impulse response <span class="mi">h</span></label><select id="ctH"><option value="exp">Exponential decay e<sup>&minus;t</sup></option><option value="1">Rectangle, width 1</option><option value="2">Rectangle, width 2</option></select></div>
+    </div>
+    <div class="ctrls">
+      <label for="ctT2" class="small"><b>t</b> =</label>
+      <input type="range" id="ctT2" min="-1" max="5" step="0.02" value="0.5" aria-label="Output time t">
+      <output id="ctTv" for="ctT2">0.50</output>
+      <button type="button" class="btn ghost" id="ctPlay">&#9654; Play</button>
+    </div>
+    <div class="cvwrap"><canvas id="cvCont" class="cv" role="img" aria-label="Top: input and flipped impulse response with their overlap shaded. Bottom: the output y(t) traced up to the current t."></canvas></div>
+    <div class="track" id="ctTrack" aria-label="Stages of the slide"></div>
+    <div class="cap" id="ctMsg" aria-live="polite"></div>
+    <div class="readout" id="ctRead"></div>
+  </div>
+
+  <div class="prose">
+    <h3>Worked example: a pulse into a system with exponential memory</h3>
+    <p>Let the input be a pulse that is 1 for <span class="mi">0 \le t \le 1</span> and 0 otherwise. Let <span class="mi">h(t) = e^{-t}</span> for <span class="mi">t \ge 0</span>: full strength at age 0, fading with age, like a capacitor discharging or a drug being cleared. The product <span class="mi">x(\tau)\,h(t-\tau)</span> is non-zero only where both are, so the answer depends on how the flipped <span class="mi">h</span> overlaps the pulse. There are three regions (use the first preset above to watch them):</p>
+    <ul>
+      <li><b><span class="mi">t &lt; 0</span>: no overlap.</b> The flipped <span class="mi">h</span> has not reached the pulse yet, so <span class="mi">y(t) = 0</span>.</li>
+      <li><b><span class="mi">0 \le t \le 1</span>: partial overlap</b>, from <span class="mi">\tau = 0</span> to <span class="mi">\tau = t</span>, while the pulse is still on:</li>
+    </ul>
+    <div class="md">y(t) = \int_0^t e^{-(t-\tau)}\,d\tau = e^{-t}\left[e^{\tau}\right]_0^t = 1 - e^{-t}</div>
+    <ul>
+      <li><b><span class="mi">t &gt; 1</span>: the pulse is over</b>, so the overlap runs from <span class="mi">\tau = 0</span> to <span class="mi">\tau = 1</span>. This is the decaying tail:</li>
+    </ul>
+    <div class="md">y(t) = \int_0^1 e^{-(t-\tau)}\,d\tau = e^{-t}(e - 1) = e^{-(t-1)} - e^{-t}</div>
+    <p>Check: both formulas give <span class="mi">1 - e^{-1} \approx 0.632</span> at <span class="mi">t = 1</span>, so the output is continuous. While the input is on, the output climbs towards 1 but never gets there, because the system&rsquo;s memory leaks. The moment the input switches off, the output decays. The sharp-cornered input has become a smooth rise and fall. This is how an RC circuit responds to a voltage pulse, and it is why convolution is the language of filters: it <i>smooths</i>.</p>
+    <h3>How to approach any continuous convolution</h3>
+    <ol>
+      <li>Sketch <span class="mi">x(\tau)</span> and the flipped <span class="mi">h(t-\tau)</span> on the same <span class="mi">\tau</span> axis, with a symbolic <span class="mi">t</span>.</li>
+      <li>Ask: as <span class="mi">t</span> increases from <span class="mi">-\infty</span>, when does the overlap start, change shape and end? Those moments split the answer into regions.</li>
+      <li>In each region, write the integration limits from the overlap and integrate the product.</li>
+      <li>Check continuity at the region boundaries, and that <span class="mi">y(t) \to 0</span> at both ends for finite-duration signals.</li>
+    </ol>
+  </div>
+  <div class="try" data-id="S6"></div>
+</section>
+
+<!-- ============ PART 6 ============ -->
+<section class="sec" id="part-6" aria-labelledby="h-6">
+  <div class="sec-head"><p class="eyebrow">Part 6 &middot; about 8 min</p><h2 id="h-6">What convolution actually means</h2></div>
+  <div class="prose">
+    <p>Convolution is not an arbitrary definition. For any system that is <b>linear and time-invariant (LTI)</b>, the output <i>must</i> be the input convolved with the impulse response, and the formula follows from two plain-English properties. This is the idea your signals and systems course was rushing towards.</p>
+    <ul>
+      <li><b>Linear:</b> doubling the input doubles the output, and the response to a sum of inputs is the sum of the separate responses (superposition).</li>
+      <li><b>Time-invariant:</b> delaying the input by some time delays the output by the same time, with the same shape. The system behaves the same today as tomorrow.</li>
+    </ul>
+    <h3>The derivation in three moves</h3>
+    <ol>
+      <li><b>Any signal is a pile of impulses.</b> A signal is a list of taps: <span class="mi">x[n] = \sum_k x[k]\,\delta[n-k]</span>, where <span class="mi">\delta[n-k]</span> is a unit tap at time <span class="mi">k</span>. For example <span class="mi">[1,3,2] = 1\cdot\delta[n] + 3\cdot\delta[n-1] + 2\cdot\delta[n-2]</span>.</li>
+      <li><b>Define the fingerprint.</b> Let <span class="mi">h[n]</span> be the system&rsquo;s output when the input is a single unit tap <span class="mi">\delta[n]</span> at time 0.</li>
+      <li><b>Use the two properties.</b> Time-invariance says a tap at time <span class="mi">k</span> gives <span class="mi">h[n-k]</span>. Linearity says a tap of size <span class="mi">x[k]</span> gives <span class="mi">x[k]\,h[n-k]</span>, and the response to a sum of taps is the sum of the responses.</li>
+    </ol>
+    <div class="md">x[n] = \sum_k x[k]\,\delta[n-k] \;\Longrightarrow\; y[n] = \sum_k x[k]\,h[n-k] = (x \ast h)[n]</div>
+    <p>That is the whole story. The convolution sum is &ldquo;superposition of delayed impulse responses&rdquo;, the recipe from Part 1 in symbols. It also answers the question from Part 2: we <i>add</i> the delayed copies, rather than multiplying, because linearity says responses add.</p>
+    <p><b>Why this matters.</b> One experiment, measuring <span class="mi">h</span>, tells you the system&rsquo;s response to every possible input. Engineers measure a concert hall&rsquo;s impulse response with a starter pistol or a sine sweep, then convolve any recording with it to place the music in that hall. The impulse response is the system&rsquo;s fingerprint.</p>
+  </div>
+  <div class="try" data-id="S7"></div>
+
+  <div class="panel lab" aria-labelledby="refT">
+    <div class="lab-title"><h3 id="refT">Quick reference</h3><span class="small muted">Open it whenever you need it.</span></div>
+    <div class="seg" role="tablist" aria-label="Reference topic" id="refTabs">
+      <button type="button" role="tab" data-ref="lti" aria-selected="true">LTI or not?</button>
+      <button type="button" role="tab" data-ref="sp" aria-selected="false">Series and parallel</button>
+      <button type="button" role="tab" data-ref="readh" aria-selected="false">Reading h</button>
+      <button type="button" role="tab" data-ref="props" aria-selected="false">Properties</button>
+    </div>
+    <div id="refLti" role="tabpanel">
+      <div class="chips" id="ltiChips" role="group" aria-label="Filter systems">
+        <button type="button" class="chip" data-f="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-f="yes" aria-pressed="false">LTI</button>
+        <button type="button" class="chip" data-f="no" aria-pressed="false">Not LTI</button>
+      </div>
+      <div class="refgrid" id="ltiList"></div>
+    </div>
+    <div id="refSp" role="tabpanel" hidden>
+      <p class="small">Feed system 1&rsquo;s output into system 2 and the combined system has impulse response <span class="mi">h_1 \ast h_2</span>. Put the two side by side and add their outputs, and the combined impulse response is <span class="mi">h_1 + h_2</span>. So <b>adding impulse responses means &ldquo;in parallel&rdquo; and convolving them means &ldquo;in series&rdquo;</b>.</p>
+      <div class="rowf">
+        <div class="field"><label for="sp1"><span class="mi">h_1[n]</span> <span>system 1</span></label><input type="text" id="sp1" class="seqin in-h" value="1, 1" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="sp2"><span class="mi">h_2[n]</span> <span>system 2</span></label><input type="text" id="sp2" class="seqin in-h" value="1, 2" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <p class="err" id="spErr" role="alert"></p>
+      <div class="cmpcards" id="spOut"></div>
+    </div>
+    <div id="refReadh" role="tabpanel" hidden>
+      <div class="tablewrap"><table class="t">
+        <tr><th>Feature of <span class="mi">h</span></th><th>What it tells you</th></tr>
+        <tr><td><span class="mi">h[n] = \delta[n]</span> (a single 1 at time 0)</td><td>The system does nothing: <span class="mi">x \ast \delta = x</span>.</td></tr>
+        <tr><td><span class="mi">h[n] = \delta[n-3]</span></td><td>A pure delay of 3 steps.</td></tr>
+        <tr><td><span class="mi">h[n] = 2\,\delta[n]</span></td><td>A pure amplifier with gain 2.</td></tr>
+        <tr><td>Long <span class="mi">h</span></td><td>Long memory, lots of smearing.</td></tr>
+        <tr><td><span class="mi">h[n] = 0</span> for <span class="mi">n &lt; 0</span></td><td><i>Causal</i>: the output cannot respond before the input.</td></tr>
+        <tr><td><span class="mi">\sum_n |h[n]|</span> is finite</td><td><i>Stable</i>: bounded inputs give bounded outputs.</td></tr>
+      </table></div>
+    </div>
+    <div id="refProps" role="tabpanel" hidden>
+      <div class="tablewrap"><table class="t">
+        <tr><th>Property</th><th>Statement</th><th>In practice</th></tr>
+        <tr><td>Commutative</td><td><span class="mi">x \ast h = h \ast x</span></td><td>Flip and slide whichever signal is easier.</td></tr>
+        <tr><td>Associative</td><td><span class="mi">(x \ast h_1) \ast h_2 = x \ast (h_1 \ast h_2)</span></td><td>Two filters in series merge into one, in either order.</td></tr>
+        <tr><td>Distributive</td><td><span class="mi">x \ast (h_1 + h_2) = x \ast h_1 + x \ast h_2</span></td><td>Parallel systems: add the outputs or add the responses.</td></tr>
+        <tr><td>Scaling</td><td><span class="mi">(a x) \ast h = a\,(x \ast h)</span></td><td>Doubling the input doubles the output.</td></tr>
+        <tr><td>Identity</td><td><span class="mi">x \ast \delta = x</span></td><td>Convolving with a single unit tap changes nothing.</td></tr>
+        <tr><td>Shift</td><td><span class="mi">x \ast \delta[n-k] = x[n-k]</span></td><td>Convolving with a delayed tap just delays <span class="mi">x</span>.</td></tr>
+        <tr><td>Length</td><td><span class="mi">N</span> points <span class="mi">\ast</span> <span class="mi">M</span> points gives <span class="mi">N+M-1</span> points</td><td>A quick sanity check on every answer.</td></tr>
+        <tr><td>Total</td><td><span class="mi">\sum y = \left(\sum x\right)\left(\sum h\right)</span></td><td>The check that catches most arithmetic slips.</td></tr>
+      </table></div>
+      <p class="small"><b>Why commutative holds.</b> In <span class="mi">y[n] = \sum_k x[k]\,h[n-k]</span>, swap to a new counter <span class="mi">m = n-k</span>. The sum becomes <span class="mi">\sum_m h[m]\,x[n-m]</span>, which is <span class="mi">h \ast x</span>.</p>
+    </div>
+  </div>
+
+  <div class="prose">
+    <h3>The big shortcut: the frequency domain</h3>
+    <p>Messy flipping and sliding in time turns into plain multiplication, frequency by frequency:</p>
+    <div class="md">y = x \ast h \;\Longleftrightarrow\; Y(\omega) = X(\omega)\,H(\omega)</div>
+    <p>Here <span class="mi">X</span>, <span class="mi">H</span> and <span class="mi">Y</span> are the Fourier transforms of <span class="mi">x</span>, <span class="mi">h</span> and <span class="mi">y</span> (each signal re-expressed as a mixture of sine waves). <span class="mi">H(\omega)</span> is the <i>frequency response</i>: how much of each frequency the system passes or cuts. It also makes computing fast: direct convolution of two length-<span class="mi">N</span> signals costs about <span class="mi">N^2</span> multiplications, while transforming, multiplying and transforming back (the FFT) costs about <span class="mi">N \log N</span>. That is how large audio reverbs and image filters run in real time. The Total rule above is the special case <span class="mi">\omega = 0</span>. Your course returns to this at Fourier and Laplace transforms.</p>
+  </div>
+  <div class="try" data-id="S8"></div>
+</section>
+
+<!-- ============ PART 7 ============ -->
+<section class="sec" id="part-7" aria-labelledby="h-7">
+  <div class="sec-head"><p class="eyebrow">Part 7 &middot; about 3 min</p><h2 id="h-7">Where it shows up, and where it goes wrong</h2></div>
+  <div class="prose"><p>Convolution turns up wherever a measurement, a medium or a filter blends a signal with its own neighbours in time or space.</p></div>
+  <div class="tablewrap"><table class="t" style="max-width:980px">
+    <tr><th>Field</th><th class="sx">Input</th><th class="sh">Kernel (impulse response)</th><th>What convolution does</th></tr>
+    <tr><td>Audio</td><td>dry recording</td><td>the room&rsquo;s impulse response</td><td>adds reverb, placing the sound in a hall</td></tr>
+    <tr><td>Image editing</td><td>photo</td><td>blur, sharpen or edge kernel</td><td>blurs, sharpens or outlines</td></tr>
+    <tr><td>Astronomy</td><td>true sky</td><td>the telescope&rsquo;s point-spread function</td><td>explains why stars appear as blobs</td></tr>
+    <tr><td>Electronics</td><td>voltage signal</td><td>circuit impulse response (such as an RC filter)</td><td>smooths and filters the signal</td></tr>
+    <tr><td>Data analysis</td><td>noisy measurements</td><td>moving-average window</td><td>smooths noise</td></tr>
+    <tr><td>Probability</td><td>distribution of X</td><td>distribution of Y</td><td>gives the distribution of X + Y</td></tr>
+    <tr><td>Machine learning</td><td>image</td><td>learned kernels (CNN)</td><td>detects edges, textures, then objects</td></tr>
+    <tr><td>Communications</td><td>transmitted signal</td><td>channel response</td><td>models echoes and distortion in the channel</td></tr>
+    <tr><td>Medicine</td><td>dosing schedule</td><td>single-dose concentration curve</td><td>predicts drug level over time</td></tr>
+  </table></div>
+  <div class="prose"><p>The reverse problem is <b>deconvolution</b>: given the blurry result and the kernel, recover the original. Sharpening a blurred astronomical image is the classic case. It is much harder than the forward direction because noise gets amplified.</p>
+    <h3>Common mistakes</h3>
+    <p>Filter by the kind of problem, and open any card for the fix.</p>
+  </div>
+  <div class="chips" id="mistChips" role="group" aria-label="Filter mistakes">
+    <button type="button" class="chip" data-f="all" aria-pressed="true">All</button>
+    <button type="button" class="chip" data-f="discrete" aria-pressed="false">Discrete</button>
+    <button type="button" class="chip" data-f="continuous" aria-pressed="false">Continuous</button>
+  </div>
+  <div class="refgrid" id="mistList" style="max-width:820px"></div>
+</section>
+
+<!-- ============ PART 8 ============ -->
+<section class="sec" id="part-8" aria-labelledby="h-8">
+  <div class="sec-head"><p class="eyebrow">Part 8 &middot; about 11 min</p><h2 id="h-8">Practice problems</h2></div>
+  <div class="prose">
+    <p>Attempt each one on paper first, then type your answer and press <b>Check</b>. Lists can be written with commas or spaces, lowest index first, and fractions like <code>1/4</code> are fine. Do the length and total checks on every discrete answer. Hints appear one at a time, and a worked solution is always one click away.</p>
+  </div>
+  <div class="ladder" id="ladder" aria-label="Self-check ladder"></div>
+  <div id="practice"></div>
+</section>
+
+<!-- ============ PART 9 ============ -->
+<section class="sec" id="part-9" aria-labelledby="h-9">
+  <div class="sec-head"><p class="eyebrow">Part 9 &middot; about 2 min</p><h2 id="h-9">One-page summary</h2></div>
+  <div class="sheet" id="sheet">
+    <h3>Convolution cheat sheet</h3>
+    <p><b>In one sentence.</b> Convolution takes an input and a response pattern, gives every input value its own scaled, delayed copy of that pattern, and adds all the copies together.</p>
+    <div class="cols">
+      <div>
+        <h4>Formulas</h4>
+        <div class="md" style="margin:.2rem 0">y[n] = \sum_{k} x[k]\,h[n-k]</div>
+        <div class="md" style="margin:.2rem 0">y(t) = \int_{-\infty}^{\infty} x(\tau)\,h(t-\tau)\,d\tau</div>
+        <div class="md" style="margin:.2rem 0">Y(\omega) = X(\omega)\,H(\omega)</div>
+        <h4>Checks</h4>
+        <ul>
+          <li>Length: <span class="mi">N+M-1</span> samples (discrete); widths add (continuous).</li>
+          <li>Total: <span class="mi">\sum y = (\sum x)(\sum h)</span>.</li>
+          <li>Starts add: if <span class="mi">x</span> begins at <span class="mi">n_1</span> and <span class="mi">h</span> at <span class="mi">n_2</span>, <span class="mi">y</span> begins at <span class="mi">n_1+n_2</span>.</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Two ways to compute</h4>
+        <ul>
+          <li><b>Scale and stack:</b> one scaled, delayed copy of <span class="mi">h</span> per input value; add the columns. Best for understanding.</li>
+          <li><b>Flip and slide:</b> flip <span class="mi">h</span>, slide it to <span class="mi">n</span>, multiply where it overlaps <span class="mi">x</span>, add (or take the area). Best for sketching and exams.</li>
+          <li><b>Polynomials:</b> multiply the polynomials whose coefficients are the lists.</li>
+        </ul>
+        <h4>Why it is not addition</h4>
+        <p style="margin-top:.2rem">Addition combines values at the <i>same</i> time. Convolution combines values from <i>different</i> times, which gives memory, smoothing, echoes and a longer output.</p>
+        <h4>Why it appears</h4>
+        <p style="margin-top:.2rem">Linear plus time-invariant means output = input <span class="mi">\ast</span> impulse response. Series: <span class="mi">h_1 \ast h_2</span>. Parallel: <span class="mi">h_1 + h_2</span>.</p>
+      </div>
+    </div>
+    <div class="ctrls"><button type="button" class="btn ghost" id="copySummary">Copy as plain text</button><span class="small muted" id="copyMsg" aria-live="polite"></span></div>
+  </div>
+  <div class="prose">
+    <h3>Where to go next</h3>
+    <p>Look up the Fourier transform and the convolution theorem for the frequency view, the Laplace transform for continuous systems, and difference or differential equations as another way to describe the same LTI systems. For a second visual take, search for 3Blue1Brown&rsquo;s video &ldquo;But what is a convolution?&rdquo;.</p>
+  </div>
+</section>
+
+<footer class="site-foot">Convolution from the Ground Up &middot; a 60-minute lesson on signals and systems.</footer>
+</main>
+
+<script>
+/* ===== CORE MATHS ===== */
+var CV = (function () {
+  function parseNum(tok) {
+    tok = String(tok || '').trim();
+    if (!tok) return NaN;
+    var m = tok.match(/^([+-]?\d*\.?\d+)\s*\/\s*([+-]?\d*\.?\d+)$/);
+    if (m) { var d = parseFloat(m[2]); return d === 0 ? NaN : parseFloat(m[1]) / d; }
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(tok)) return NaN;
+    return parseFloat(tok);
+  }
+  function parseSeq(str, maxLen) {
+    maxLen = maxLen || 8;
+    var s = String(str || '').replace(/[\[\]\(\)]/g, ' ').replace(/\u2212/g, '-');
+    var toks = s.split(/[,;\s]+/).filter(function (t) { return t.length; });
+    if (!toks.length) return { ok: false, err: 'Enter at least one number.' };
+    if (toks.length > maxLen) return { ok: false, err: 'Use at most ' + maxLen + ' numbers.' };
+    var arr = [];
+    for (var i = 0; i < toks.length; i++) {
+      var v = parseNum(toks[i]);
+      if (!isFinite(v)) return { ok: false, err: '\u201c' + toks[i] + '\u201d is not a number.' };
+      arr.push(v);
+    }
+    return { ok: true, arr: arr };
+  }
+  function r(v) { return Math.round(v * 1e9) / 1e9; }
+  function conv(x, h) {
+    var out = [], n, k;
+    for (n = 0; n < x.length + h.length - 1; n++) {
+      var s = 0;
+      for (k = 0; k < x.length; k++) { var j = n - k; if (j >= 0 && j < h.length) s += x[k] * h[j]; }
+      out.push(r(s));
+    }
+    return out;
+  }
+  function sum(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return r(s); }
+  function fmt(v) {
+    v = r(v);
+    if (Number.isInteger(v)) return String(v);
+    return String(parseFloat(v.toFixed(4)));
+  }
+  function fmtList(a) { return '[' + a.map(fmt).join(', ') + ']'; }
+  function add(a, b) { var n = Math.max(a.length, b.length), o = []; for (var i = 0; i < n; i++) o.push(r((a[i] || 0) + (b[i] || 0))); return o; }
+  function mul(a, b) { var n = Math.max(a.length, b.length), o = []; for (var i = 0; i < n; i++) o.push(r((a[i] || 0) * (b[i] || 0))); return o; }
+  function stackRows(x, h) {
+    var N = x.length + h.length - 1, rows = [];
+    for (var k = 0; k < x.length; k++) {
+      var row = [];
+      for (var n = 0; n < N; n++) { var j = n - k; row.push(j >= 0 && j < h.length ? r(x[k] * h[j]) : null); }
+      rows.push(row);
+    }
+    return rows;
+  }
+  function slideAt(x, h, n) {
+    var K = x.length, cells = [];
+    for (var k = 0; k < K; k++) {
+      var j = n - k, hk = (j >= 0 && j < h.length) ? h[j] : null;
+      cells.push({ k: k, xk: x[k], hk: hk, p: hk === null ? null : r(x[k] * hk) });
+    }
+    return cells;
+  }
+  function polyTerm(c, p) {
+    c = r(c);
+    if (c === 0) return '';
+    var a = Math.abs(c), cs = (a === 1 && p > 0) ? '' : fmt(a);
+    var body = p === 0 ? fmt(a) : (cs + (p === 1 ? 't' : 't' + sup(p)));
+    return { sign: c < 0 ? '-' : '+', body: body };
+  }
+  function sup(p) {
+    var m = { 0: '\u2070', 1: '\u00b9', 2: '\u00b2', 3: '\u00b3', 4: '\u2074', 5: '\u2075', 6: '\u2076', 7: '\u2077', 8: '\u2078', 9: '\u2079' };
+    return String(p).split('').map(function (d) { return m[d]; }).join('');
+  }
+  function polyStr(a) {
+    var parts = [];
+    for (var p = 0; p < a.length; p++) { var t = polyTerm(a[p], p); if (t) parts.push(t); }
+    if (!parts.length) return '0';
+    var s = '';
+    parts.forEach(function (t, i) { s += (i === 0 ? (t.sign === '-' ? '\u2212' : '') : (t.sign === '-' ? ' \u2212 ' : ' + ')) + t.body; });
+    return s;
+  }
+  function contY(xw, hk, t) {
+    if (hk === 'exp') {
+      if (t <= 0) return 0;
+      if (t <= xw) return 1 - Math.exp(-t);
+      return Math.exp(-t) * (Math.exp(xw) - 1);
+    }
+    var hw = hk;
+    var lo = Math.max(0, t - hw), hi = Math.min(xw, t);
+    return Math.max(0, hi - lo);
+  }
+  function contRegion(xw, hk, t) {
+    if (t < 0) return 0;
+    if (hk === 'exp') return t <= xw ? 1 : 2;
+    var hw = hk, a = Math.min(xw, hw), b = Math.max(xw, hw);
+    if (t < a) return 1;
+    if (t <= b) return 2;
+    if (t < xw + hw) return 3;
+    return 4;
+  }
+  function diceDist(faces, n) {
+    var die = []; for (var i = 0; i < faces; i++) die.push(1 / faces);
+    var d = [1], i2;
+    for (i2 = 0; i2 < n; i2++) d = conv(d, die);
+    return d.map(function (p, i) { return { s: n + i, p: p }; });
+  }
+  function convImage(img, W, H, K, flip) {
+    var out = new Array(W * H), kk = K.slice();
+    if (flip) kk = K.slice().reverse();
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var s = 0;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        var xx = x + dx, yy = y + dy, v = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? 0 : img[yy * W + xx];
+        s += v * kk[(dy + 1) * 3 + (dx + 1)];
+      }
+      out[y * W + x] = r(s);
+    }
+    return out;
+  }
+  function makeImage(W, H) {
+    var img = new Array(W * H).fill(0), x, y;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      var dx = x - 4.5, dy = y - 4.5;
+      if (dx * dx + dy * dy <= 11) img[y * W + x] = 9;
+      if (x >= 8 && x <= 12 && y >= 7 && y <= 12) img[y * W + x] = 5;
+    }
+    return img;
+  }
+  function sameList(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return false;
+    return true;
+  }
+  return { parseSeq: parseSeq, parseNum: parseNum, conv: conv, sum: sum, fmt: fmt, fmtList: fmtList, add: add, mul: mul,
+    stackRows: stackRows, slideAt: slideAt, polyStr: polyStr, contY: contY, contRegion: contRegion,
+    diceDist: diceDist, convImage: convImage, makeImage: makeImage, sameList: sameList, r: r };
+})();
+</script>
+
+<script>
+/* ===== MATHJAX v3 SAFE WRAPPER & TYPESETTER ===== */
+(function () {
+  function hasDelimiters(str) {
+    var s = str.trim();
+    if (s.length >= 4 && ((s.indexOf('\\(') === 0 && s.lastIndexOf('\\)') === s.length - 2) ||
+        (s.indexOf('\\[') === 0 && s.lastIndexOf('\\]') === s.length - 2))) {
+      return true;
+    }
+    if (s.length >= 2 && s.charAt(0) === '$' && s.charAt(s.length - 1) === '$') {
+      return true;
+    }
+    return false;
+  }
+
+  function isAlreadyTypeset(el) {
+    if (!el) return false;
+    if (el.getAttribute('data-math-wrapped') === '1') return true;
+    if (el.querySelector && el.querySelector('mjx-container, .MathJax, .mjx-chtml, .mjx-svg')) return true;
+    if (el.tagName && el.tagName.toLowerCase() === 'mjx-container') return true;
+    return false;
+  }
+
+  function wrapMath(root) {
+    var scope = root || document.body;
+    if (!scope || !scope.querySelectorAll) return;
+    var nodes = scope.querySelectorAll('.mi, .md');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (isAlreadyTypeset(el)) continue;
+      if (el.children && el.children.length > 0) continue;
+      var raw = el.textContent;
+      if (!raw || !raw.trim()) continue;
+      if (hasDelimiters(raw)) {
+        el.setAttribute('data-math-wrapped', '1');
+        continue;
+      }
+      var isDisp = el.classList.contains('md');
+      var open = isDisp ? '\\[' : '\\(';
+      var close = isDisp ? '\\]' : '\\)';
+      el.textContent = open + raw.trim() + close;
+      el.setAttribute('data-math-wrapped', '1');
+    }
+  }
+
+  window.typesetMath = function (root) {
+    try {
+      wrapMath(root || document.body);
+    } catch (e) {}
+    try {
+      if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+        var targets = root ? [root] : undefined;
+        return window.MathJax.typesetPromise(targets).catch(function () {});
+      }
+    } catch (e) {}
+    return Promise.resolve();
+  };
+})();
+
+window.MathJax = {
+  startup: {
+    typeset: false,
+    pageReady: function () {
+      return MathJax.startup.defaultPageReady().then(function () {
+        if (typeof window.typesetMath === 'function') {
+          return window.typesetMath(document.body);
+        }
+      });
+    }
+  },
+  tex: {
+    inlineMath: [['\\(', '\\)'], ['$', '$']],
+    displayMath: [['\\[', '\\]'], ['$$', '$$']]
+  },
+  svg: { fontCache: 'none' }
+};
+</script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"></script>
+
+<script>
+/* ===== INTERACTIVE LESSON APP ===== */
+(function () {
+  'use strict';
+
+  var PARTS = [
+    { id: 'part-1', num: '1', title: 'Why convolution?', mins: 4, summary: 'Echoes, blurry photos, medicine doses, and the shared recipe.' },
+    { id: 'part-2', num: '2', title: 'Not adding', mins: 3, summary: 'Pointwise operations vs mixing across time and indices.' },
+    { id: 'part-3', num: '3', title: 'Discrete ways', mins: 15, summary: 'Scale-and-stack, flip-and-slide, polynomials, and the sum formula.' },
+    { id: 'part-4', num: '4', title: 'Images & dice', mins: 6, summary: '2D kernels on pixels and repeated convolution for sums of dice.' },
+    { id: 'part-5', num: '5', title: 'Continuous', mins: 8, summary: 'From discrete sum to overlap integral and exponential memory.' },
+    { id: 'part-6', num: '6', title: 'LTI meaning', mins: 8, summary: 'Linearity, time-invariance, impulse fingerprint, and frequency domain.' },
+    { id: 'part-7', num: '7', title: 'Uses & pitfalls', mins: 3, summary: 'Applications, deconvolution, and common mistakes.' },
+    { id: 'part-8', num: '8', title: 'Practice', mins: 11, summary: 'Ten problems across core skills, interpretation, and explanation.' },
+    { id: 'part-9', num: '9', title: 'Summary', mins: 2, summary: 'One-page cheat sheet and next steps in signals and systems.' }
+  ];
+
+  var completed = {};
+  PARTS.forEach(function (p) { completed[p.id] = false; });
+
+  function byId(id) { return document.getElementById(id); }
+
+  function cssVar(name) {
+    try {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#2563EB';
+    } catch (e) {
+      return '#2563EB';
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* --- Topbar, Progress, Timer, Nav & Timetable --- */
+  function updateProgress() {
+    var doneMins = 0;
+    var totalMins = 60;
+    PARTS.forEach(function (p) {
+      if (completed[p.id]) doneMins += p.mins;
+      var navLink = document.querySelector('#nav a[href="#' + p.id + '"]');
+      if (navLink) {
+        if (completed[p.id]) navLink.classList.add('done');
+        else navLink.classList.remove('done');
+      }
+      var cb = document.querySelector('input[type="checkbox"][data-done="' + p.id + '"]');
+      if (cb) cb.checked = !!completed[p.id];
+    });
+    if (doneMins > totalMins) doneMins = totalMins;
+    var pct = Math.round((doneMins / totalMins) * 100);
+    var fill = byId('meterFill');
+    var meter = byId('meter');
+    var barTxt = byId('barTxt');
+    if (fill) fill.style.width = pct + '%';
+    if (meter) meter.setAttribute('aria-valuenow', String(doneMins));
+    if (barTxt) barTxt.textContent = doneMins + ' of ' + totalMins + ' min done';
+  }
+
+  function initTimer() {
+    var btn = byId('timerBtn');
+    var txt = byId('timerTxt');
+    if (!btn || !txt) return;
+    var elapsed = 0;
+    var running = false;
+    var intervalId = null;
+
+    function fmtTime(sec) {
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    btn.addEventListener('click', function () {
+      running = !running;
+      btn.textContent = running ? 'Pause timer' : 'Start timer';
+      btn.setAttribute('aria-pressed', running ? 'true' : 'false');
+      if (running) {
+        intervalId = setInterval(function () {
+          elapsed += 1;
+          txt.textContent = fmtTime(elapsed);
+        }, 1000);
+      } else if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+    });
+  }
+
+  function buildChrome() {
+    var nav = byId('nav');
+    var tt = byId('timetable');
+    if (nav) {
+      nav.innerHTML = '';
+      PARTS.forEach(function (p, idx) {
+        var a = document.createElement('a');
+        a.href = '#' + p.id;
+        a.innerHTML = '<b>' + escapeHtml(p.num) + '</b>' + escapeHtml(p.title);
+        if (idx === 0) a.setAttribute('aria-current', 'true');
+        nav.appendChild(a);
+      });
+    }
+
+    if (tt) {
+      var rows = '<tr><th>Part</th><th>Topic</th><th>Focus</th><th>Time</th></tr>';
+      PARTS.forEach(function (p) {
+        rows += '<tr><td class="mono">' + escapeHtml(p.num) + '</td><td><a href="#' + escapeHtml(p.id) + '">' + escapeHtml(p.title) + '</a></td><td>' + escapeHtml(p.summary) + '</td><td class="mono">' + p.mins + ' min</td></tr>';
+      });
+      rows += '<tr><td colspan="3"><b>Total estimated lesson time</b></td><td class="mono"><b>60 min</b></td></tr>';
+      tt.innerHTML = rows;
+    }
+
+    PARTS.forEach(function (p, idx) {
+      var sec = byId(p.id);
+      if (!sec) return;
+      var foot = document.createElement('div');
+      foot.className = 'sec-foot';
+      var prevHtml = idx > 0
+        ? '<a class="btn ghost" href="#' + PARTS[idx - 1].id + '">&larr; Part ' + PARTS[idx - 1].num + '</a>'
+        : '<a class="btn ghost" href="#top">&uarr; Top</a>';
+      var nextHtml = idx < PARTS.length - 1
+        ? '<a class="btn ghost" href="#' + PARTS[idx + 1].id + '">Part ' + PARTS[idx + 1].num + ' &rarr;</a>'
+        : '';
+      foot.innerHTML =
+        '<label class="selfck grow" style="margin:0"><input type="checkbox" data-done="' + p.id + '"> Mark Part ' + p.num + ' complete (' + p.mins + ' min)</label>' +
+        prevHtml + nextHtml;
+      sec.appendChild(foot);
+    });
+
+    document.querySelectorAll('input[type="checkbox"][data-done]').forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        var pid = cb.getAttribute('data-done');
+        completed[pid] = !!cb.checked;
+        updateProgress();
+      });
+    });
+
+    if (nav) {
+      var links = Array.prototype.slice.call(nav.querySelectorAll('a'));
+      window.addEventListener('scroll', function () {
+        var currentId = PARTS[0].id;
+        for (var i = 0; i < PARTS.length; i++) {
+          var s = byId(PARTS[i].id);
+          if (s && s.getBoundingClientRect().top <= 150) {
+            currentId = PARTS[i].id;
+          }
+        }
+        links.forEach(function (a) {
+          if (a.getAttribute('href') === '#' + currentId) {
+            a.setAttribute('aria-current', 'true');
+          } else {
+            a.removeAttribute('aria-current');
+          }
+        });
+      }, { passive: true });
+    }
+
+    updateProgress();
+    initTimer();
+  }
+
+  /* --- Lab 1: Stacking tablets (Part 1) --- */
+  function initMedLab() {
+    var hoursEl = byId('medHours');
+    var plotEl = byId('medPlot');
+    var totEl = byId('medTot');
+    if (!hoursEl || !plotEl || !totEl) return;
+
+    var doseCurve = [4, 2, 1];
+    var selectedHours = { 0: true, 1: true };
+    var maxHour = 7;
+
+    for (var h = 0; h <= maxHour; h++) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn ghost';
+      btn.textContent = 'hr ' + h;
+      btn.setAttribute('data-hr', String(h));
+      btn.setAttribute('aria-pressed', selectedHours[h] ? 'true' : 'false');
+      btn.addEventListener('click', function () {
+        var hr = parseInt(this.getAttribute('data-hr'), 10);
+        selectedHours[hr] = !selectedHours[hr];
+        this.setAttribute('aria-pressed', selectedHours[hr] ? 'true' : 'false');
+        renderMed();
+      });
+      hoursEl.appendChild(btn);
+    }
+
+    function renderMed() {
+      var activeHrs = Object.keys(selectedHours).filter(function (k) { return selectedHours[k]; }).map(Number).sort(function (a, b) { return a - b; });
+      var totals = new Array(maxHour + 1).fill(0);
+      var stacks = new Array(maxHour + 1).fill(null).map(function () { return []; });
+
+      activeHrs.forEach(function (startHr, idx) {
+        doseCurve.forEach(function (val, age) {
+          var t = startHr + 1 + age;
+          if (t <= maxHour) {
+            totals[t] += val;
+            stacks[t].push({ hr: startHr, val: val, colorIdx: idx });
+          }
+        });
+      });
+
+      var palette = [cssVar('--sx'), cssVar('--sh'), cssVar('--sp'), '#0EA5E9', '#D946EF', '#14B8A6', '#F59E0B', '#6366F1'];
+      var lineCol = cssVar('--line');
+      var textCol = cssVar('--muted');
+      var maxVal = Math.max(6, Math.max.apply(null, totals));
+
+      var W = 600, H = 190, padL = 36, padR = 14, padT = 14, padB = 28;
+      var plotW = W - padL - padR;
+      var plotH = H - padT - padB;
+      var colW = plotW / (maxHour + 1);
+      var barW = Math.min(44, colW * 0.62);
+
+      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Stacked medication concentration by hour">';
+      svg += '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH) + '" stroke="' + lineCol + '" stroke-width="1.2"/>';
+
+      for (var n = 0; n <= maxHour; n++) {
+        var cx = padL + (n + 0.5) * colW;
+        var bx = cx - barW / 2;
+        var curY = padT + plotH;
+        stacks[n].forEach(function (seg) {
+          var bh = (seg.val / maxVal) * plotH;
+          curY -= bh;
+          var fill = palette[seg.colorIdx % palette.length];
+          svg += '<rect x="' + bx.toFixed(1) + '" y="' + curY.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, bh).toFixed(1) + '" fill="' + fill + '" fill-opacity="0.82" stroke="' + fill + '" stroke-width="1"/>';
+          if (bh >= 15) {
+            svg += '<text x="' + cx.toFixed(1) + '" y="' + (curY + bh / 2 + 4).toFixed(1) + '" text-anchor="middle" fill="#fff" font-size="11" font-family="JetBrains Mono, monospace">' + seg.val + '</text>';
+          }
+        });
+        if (totals[n] > 0) {
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (curY - 5).toFixed(1) + '" text-anchor="middle" fill="' + textCol + '" font-size="11" font-family="JetBrains Mono, monospace">' + totals[n] + '</text>';
+        }
+        svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="' + textCol + '" font-size="11" font-family="JetBrains Mono, monospace">' + n + 'h</text>';
+      }
+      svg += '</svg>';
+      plotEl.innerHTML = svg;
+
+      if (!activeHrs.length) {
+        totEl.textContent = 'No tablets selected: concentration is 0 at every hour.';
+      } else {
+        totEl.textContent = 'Doses at hours [' + activeHrs.join(', ') + '] -> concentration by hour (0h..7h): [' + totals.join(', ') + ']';
+      }
+    }
+
+    renderMed();
+  }
+
+  /* --- Lab 2: Add, multiply, convolve (Part 2) --- */
+  function initCmpLab() {
+    var inX = byId('cmpX');
+    var inH = byId('cmpH');
+    var errEl = byId('cmpErr');
+    var outEl = byId('cmpOut');
+    var pairsEl = byId('cmpPairs');
+    if (!inX || !inH || !outEl || !pairsEl) return;
+
+    function renderCmp() {
+      var px = CV.parseSeq(inX.value, 6);
+      var ph = CV.parseSeq(inH.value, 6);
+      if (!px.ok || !ph.ok) {
+        if (errEl) errEl.textContent = (!px.ok ? 'x[n]: ' + px.err + ' ' : '') + (!ph.ok ? 'h[n]: ' + ph.err : '');
+        return;
+      }
+      if (errEl) errEl.textContent = '';
+      var x = px.arr, h = ph.arr;
+      var added = CV.add(x, h);
+      var mult = CV.mul(x, h);
+      var convd = CV.conv(x, h);
+
+      outEl.innerHTML =
+        '<div class="card"><h4>Pointwise Add (x + h)</h4><p class="mono">' + escapeHtml(CV.fmtList(added)) + '</p><p class="small muted">' + added.length + ' values; pads shorter list with 0.</p></div>' +
+        '<div class="card"><h4>Pointwise Multiply (x &times; h)</h4><p class="mono">' + escapeHtml(CV.fmtList(mult)) + '</p><p class="small muted">' + mult.length + ' values; same index only.</p></div>' +
+        '<div class="card"><h4>Convolve (x * h)</h4><p class="mono sy" style="font-weight:600">' + escapeHtml(CV.fmtList(convd)) + '</p><p class="small muted">' + convd.length + ' values; mixes across positions.</p></div>';
+
+      var html = '<tr><th>Output index n</th><th>Pairs (i, j) with i + j = n</th><th>Products x[i] &times; h[j]</th><th>y[n]</th></tr>';
+      for (var n = 0; n < convd.length; n++) {
+        var pairStrs = [];
+        var prodStrs = [];
+        for (var i = 0; i < x.length; i++) {
+          var j = n - i;
+          if (j >= 0 && j < h.length) {
+            pairStrs.push('(' + i + ', ' + j + ')');
+            prodStrs.push(CV.fmt(x[i]) + '&times;' + CV.fmt(h[j]) + '=' + CV.fmt(x[i] * h[j]));
+          }
+        }
+        html += '<tr><td class="mono"><b>' + n + '</b></td><td class="mono">' + pairStrs.join(', ') + '</td><td class="mono">' + prodStrs.join(' + ') + '</td><td class="mono sy"><b>' + CV.fmt(convd[n]) + '</b></td></tr>';
+      }
+      pairsEl.innerHTML = html;
+      window.typesetMath(outEl.parentNode);
+    }
+
+    inX.addEventListener('input', renderCmp);
+    inH.addEventListener('input', renderCmp);
+    renderCmp();
+  }
+
+  /* --- Lab 3: Discrete convolution explorer (Part 3) --- */
+  function initExplorer() {
+    var inX = byId('exX');
+    var inH = byId('exH');
+    var errEl = byId('exErr');
+    var presetsEl = byId('exPresets');
+    var tabsEl = byId('exTabs');
+    var paneEl = byId('exPane');
+    var checksEl = byId('exChecks');
+    if (!inX || !inH || !paneEl || !checksEl) return;
+
+    var presets = [
+      { label: 'Echo example', x: '1, 3, 2', h: '4, 2, 1' },
+      { label: 'Two flat pulses', x: '1, 1, 1', h: '1, 1, 1' },
+      { label: '2-pt average', x: '2, 4, 6, 8', h: '0.5, 0.5' },
+      { label: 'Edge / diff', x: '1, 2, 3, 2', h: '1, 0, -1' }
+    ];
+
+    var activeTab = 'stack';
+    var slideIndex = 0;
+    var curX = [1, 3, 2];
+    var curH = [4, 2, 1];
+
+    if (presetsEl) {
+      presets.forEach(function (pr) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.textContent = pr.label;
+        b.addEventListener('click', function () {
+          inX.value = pr.x;
+          inH.value = pr.h;
+          slideIndex = 0;
+          updateExplorer();
+        });
+        presetsEl.appendChild(b);
+      });
+    }
+
+    if (tabsEl) {
+      tabsEl.querySelectorAll('[role="tab"]').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          activeTab = tab.getAttribute('data-tab') || 'stack';
+          tabsEl.querySelectorAll('[role="tab"]').forEach(function (t) {
+            t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+          });
+          renderPane();
+        });
+      });
+    }
+
+    function renderStackPane(x, h, y) {
+      var N = y.length;
+      var rows = CV.stackRows(x, h);
+      var html = '<p class="small">Each row is one input tap <span class="mi">x[k]</span> scaling and delaying <span class="mi">h</span> by <span class="mi">k</span> steps. Add down each column for <span class="mi">y[n]</span>.</p>';
+      html += '<div class="tablewrap"><table class="stk"><tr><th class="lbl">Tap / copy</th>';
+      for (var n = 0; n < N; n++) html += '<th>n=' + n + '</th>';
+      html += '</tr>';
+
+      for (var k = 0; k < x.length; k++) {
+        html += '<tr><td class="lbl"><span class="sx">x[' + k + ']=' + CV.fmt(x[k]) + '</span> &rarr; <span class="sh">' + CV.fmt(x[k]) + '&times;h</span> (delay ' + k + ')</td>';
+        for (var n = 0; n < N; n++) {
+          var val = rows[k][n];
+          if (val === null) {
+            html += '<td class="off">&middot;</td>';
+          } else {
+            html += '<td class="on">' + CV.fmt(val) + '</td>';
+          }
+        }
+        html += '</tr>';
+      }
+
+      html += '<tr><td class="lbl"><span class="sy"><b>Total y[n]</b></span></td>';
+      for (var n = 0; n < N; n++) {
+        html += '<td class="sum">' + CV.fmt(y[n]) + '</td>';
+      }
+      html += '</tr></table></div>';
+      html += '<p class="cap">Result: <span class="mi">y = ' + CV.fmtList(y) + '</span></p>';
+      return html;
+    }
+
+    function renderSlidePane(x, h, y) {
+      var N = y.length;
+      if (slideIndex >= N) slideIndex = Math.max(0, N - 1);
+      var cells = CV.slideAt(x, h, slideIndex);
+
+      var html = '<p class="small">Flip <span class="sh">h</span> and slide it to <span class="mi">n = ' + slideIndex + '</span>. Multiply overlapping values and sum for <span class="mi">y[' + slideIndex + ']</span>.</p>';
+      html += '<div class="ctrls">';
+      html += '<button type="button" class="btn ghost" id="slPrev"' + (slideIndex <= 0 ? ' disabled' : '') + '>&larr; Prev n</button>';
+      html += '<span class="stat">n = ' + slideIndex + ' of ' + (N - 1) + '</span>';
+      html += '<button type="button" class="btn ghost" id="slNext"' + (slideIndex >= N - 1 ? ' disabled' : '') + '>Next n &rarr;</button>';
+      html += '</div>';
+
+      html += '<div class="tablewrap"><table class="stk"><tr><th class="lbl">k (input index)</th>';
+      for (var k = 0; k < x.length; k++) html += '<th>k=' + k + '</th>';
+      html += '</tr>';
+
+      html += '<tr><td class="lbl"><span class="sx"><b>x[k]</b></span></td>';
+      for (var k = 0; k < x.length; k++) html += '<td>' + CV.fmt(x[k]) + '</td>';
+      html += '</tr>';
+
+      html += '<tr><td class="lbl"><span class="sh"><b>h[' + slideIndex + ' &minus; k]</b></span></td>';
+      var terms = [];
+      for (var k = 0; k < cells.length; k++) {
+        var c = cells[k];
+        if (c.hk === null) {
+          html += '<td class="off">&middot;</td>';
+        } else {
+          html += '<td class="on">' + CV.fmt(c.hk) + '</td>';
+          terms.push(CV.fmt(c.xk) + '&times;' + CV.fmt(c.hk));
+        }
+      }
+      html += '</tr>';
+
+      html += '<tr><td class="lbl"><span class="sp"><b>x[k] &middot; h[' + slideIndex + '&minus;k]</b></span></td>';
+      for (var k = 0; k < cells.length; k++) {
+        var p = cells[k].p;
+        if (p === null) html += '<td class="off">&middot;</td>';
+        else html += '<td style="color:var(--sp-text);font-weight:600">' + CV.fmt(p) + '</td>';
+      }
+      html += '</tr></table></div>';
+
+      var sumExpr = terms.length ? terms.join(' + ') + ' = ' + CV.fmt(y[slideIndex]) : '0 (no overlap)';
+      html += '<p class="cap">At <span class="mi">n = ' + slideIndex + '</span>: <span class="mi">y[' + slideIndex + '] = ' + sumExpr + '</span> &middot; Full output: <span class="mi">' + CV.fmtList(y) + '</span></p>';
+      return html;
+    }
+
+    function renderPolyPane(x, h, y) {
+      var pxStr = CV.polyStr(x);
+      var phStr = CV.polyStr(h);
+      var pyStr = CV.polyStr(y);
+      var html = '<p class="small">Write list entries as coefficients of powers of <span class="mi">t</span>. Multiplying powers of <span class="mi">t</span> adds exponents, matching the &ldquo;indices add up&rdquo; rule.</p>';
+      html += '<div class="cards">';
+      html += '<div class="card"><h4><span class="sx">P_x(t)</span></h4><p class="mono">' + escapeHtml(pxStr) + '</p></div>';
+      html += '<div class="card"><h4><span class="sh">P_h(t)</span></h4><p class="mono">' + escapeHtml(phStr) + '</p></div>';
+      html += '<div class="card"><h4><span class="sy">Product = P_y(t)</span></h4><p class="mono">' + escapeHtml(pyStr) + '</p></div>';
+      html += '</div>';
+      html += '<p class="cap">Coefficients of <span class="mi">1, t, t^2, \dots</span> give <span class="mi">y = ' + CV.fmtList(y) + '</span>.</p>';
+      return html;
+    }
+
+    function renderPane() {
+      var y = CV.conv(curX, curH);
+      if (activeTab === 'slide') {
+        paneEl.innerHTML = renderSlidePane(curX, curH, y);
+        var prevBtn = byId('slPrev');
+        var nextBtn = byId('slNext');
+        if (prevBtn) prevBtn.addEventListener('click', function () { if (slideIndex > 0) { slideIndex--; renderPane(); } });
+        if (nextBtn) nextBtn.addEventListener('click', function () { if (slideIndex < y.length - 1) { slideIndex++; renderPane(); } });
+      } else if (activeTab === 'poly') {
+        paneEl.innerHTML = renderPolyPane(curX, curH, y);
+      } else {
+        paneEl.innerHTML = renderStackPane(curX, curH, y);
+      }
+      window.typesetMath(paneEl);
+    }
+
+    function updateExplorer() {
+      var px = CV.parseSeq(inX.value, 8);
+      var ph = CV.parseSeq(inH.value, 8);
+      if (!px.ok || !ph.ok) {
+        if (errEl) errEl.textContent = (!px.ok ? 'x[n]: ' + px.err + ' ' : '') + (!ph.ok ? 'h[n]: ' + ph.err : '');
+        return;
+      }
+      if (errEl) errEl.textContent = '';
+      curX = px.arr;
+      curH = ph.arr;
+      var y = CV.conv(curX, curH);
+      renderPane();
+
+      var expLen = curX.length + curH.length - 1;
+      var sxSum = CV.sum(curX), shSum = CV.sum(curH), sySum = CV.sum(y), prodSum = CV.r(sxSum * shSum);
+      var sumOk = Math.abs(sySum - prodSum) < 1e-6;
+      checksEl.innerHTML =
+        '<div><span class="tick">\u2713</span><span><b>Length check:</b> ' + curX.length + ' + ' + curH.length + ' &minus; 1 = <b>' + expLen + '</b> samples (actual: ' + y.length + ').</span></div>' +
+        '<div><span class="' + (sumOk ? 'tick' : 'cross') + '">' + (sumOk ? '\u2713' : '\u2717') + '</span><span><b>Total check:</b> sum(x) &times; sum(h) = ' + CV.fmt(sxSum) + ' &times; ' + CV.fmt(shSum) + ' = <b>' + CV.fmt(prodSum) + '</b>; sum(y) = <b>' + CV.fmt(sySum) + '</b>.</span></div>';
+    }
+
+    inX.addEventListener('input', updateExplorer);
+    inH.addEventListener('input', updateExplorer);
+    updateExplorer();
+  }
+
+  /* --- Lab 4: Image kernels (Part 4) --- */
+  function initImageLab() {
+    var cvIn = byId('cvIn');
+    var cvOut = byId('cvOut');
+    var kGrid = byId('kGrid');
+    var kPresets = byId('kPresets');
+    var flipK = byId('flipK');
+    var kNote = byId('kNote');
+    var outH = byId('outH');
+    var pixDetail = byId('pixDetail');
+    if (!cvIn || !cvOut || !kGrid) return;
+
+    var W = 14, H = 14;
+    var inputImg = CV.makeImage(W, H);
+    var kernelPresets = [
+      { label: 'Horizontal edge', weights: [-0.25, 0, 0.25, -0.5, 0, 0.5, -0.25, 0, 0.25], note: 'Negative left, positive right: lights up vertical brightness steps.' },
+      { label: 'Box blur', weights: [1/9, 1/9, 1/9, 1/9, 1/9, 1/9, 1/9, 1/9, 1/9], note: 'Equal weights summing to 1: averages neighbouring pixels.' },
+      { label: 'Sharpen', weights: [0, -1, 0, -1, 5, -1, 0, -1, 0], note: 'Boosts the centre pixel relative to its four neighbours.' },
+      { label: 'Identity', weights: [0, 0, 0, 0, 1, 0, 0, 0, 0], note: 'Single 1 in the centre: leaves the image unchanged.' }
+    ];
+
+    var weights = kernelPresets[0].weights.slice();
+    var selX = 6, selY = 5;
+    var inputs = [];
+
+    for (var i = 0; i < 9; i++) {
+      var inp = document.createElement('input');
+      inp.type = 'number';
+      inp.step = 'any';
+      inp.setAttribute('aria-label', 'Kernel weight ' + (i + 1));
+      inp.value = String(CV.fmt(weights[i]));
+      (function (idx, el) {
+        el.addEventListener('input', function () {
+          var v = parseFloat(el.value);
+          weights[idx] = isFinite(v) ? v : 0;
+          renderImg();
+        });
+      })(i, inp);
+      kGrid.appendChild(inp);
+      inputs.push(inp);
+    }
+
+    if (kPresets) {
+      kernelPresets.forEach(function (kp) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.textContent = kp.label;
+        b.addEventListener('click', function () {
+          weights = kp.weights.slice();
+          inputs.forEach(function (el, idx) { el.value = String(CV.fmt(weights[idx])); });
+          if (kNote) kNote.textContent = kp.note;
+          renderImg();
+        });
+        kPresets.appendChild(b);
+      });
+      if (kNote) kNote.textContent = kernelPresets[0].note;
+    }
+
+    function drawInputCanvas() {
+      var ctx = cvIn.getContext('2d');
+      if (!ctx) return;
+      var cw = cvIn.width / W, ch = cvIn.height / H;
+      for (var y = 0; y < H; y++) {
+        for (var x = 0; x < W; x++) {
+          var v = inputImg[y * W + x];
+          var g = Math.round((v / 9) * 235);
+          ctx.fillStyle = 'rgb(' + g + ',' + g + ',' + g + ')';
+          ctx.fillRect(x * cw, y * ch, Math.ceil(cw), Math.ceil(ch));
+        }
+      }
+      ctx.strokeStyle = 'rgba(139, 63, 224, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect((selX - 1) * cw, (selY - 1) * ch, cw * 3, ch * 3);
+    }
+
+    function renderImg() {
+      var doFlip = !!(flipK && flipK.checked);
+      var outImg = CV.convImage(inputImg, W, H, weights, doFlip);
+      drawInputCanvas();
+
+      var ctx = cvOut.getContext('2d');
+      if (!ctx) return;
+      var cw = cvOut.width / W, ch = cvOut.height / H;
+      var maxAbs = 1;
+      for (var i = 0; i < outImg.length; i++) {
+        var a = Math.abs(outImg[i]);
+        if (a > maxAbs) maxAbs = a;
+      }
+
+      for (var y = 0; y < H; y++) {
+        for (var x = 0; x < W; x++) {
+          var val = outImg[y * W + x];
+          var norm = Math.min(1, Math.abs(val) / maxAbs);
+          var alpha = Math.round(norm * 235);
+          if (val > 0.001) {
+            ctx.fillStyle = 'rgba(11, 143, 99, ' + (alpha / 255).toFixed(2) + ')';
+            ctx.fillRect(x * cw, y * ch, Math.ceil(cw), Math.ceil(ch));
+            ctx.strokeStyle = 'rgba(52, 211, 153, ' + (norm * 0.85).toFixed(2) + ')';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x * cw + 0.5, y * ch + 0.5, cw - 1, ch - 1);
+          } else if (val < -0.001) {
+            ctx.fillStyle = 'rgba(198, 47, 52, ' + (alpha / 255).toFixed(2) + ')';
+            ctx.fillRect(x * cw, y * ch, Math.ceil(cw), Math.ceil(ch));
+            ctx.strokeStyle = 'rgba(248, 113, 113, ' + (norm * 0.85).toFixed(2) + ')';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x * cw + 0.5, y * ch + 0.5, cw - 1, ch - 1);
+          } else {
+            ctx.fillStyle = '#111622';
+            ctx.fillRect(x * cw, y * ch, Math.ceil(cw), Math.ceil(ch));
+          }
+        }
+      }
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(selX * cw, selY * ch, cw, ch);
+
+      if (outH) {
+        outH.textContent = doFlip ? 'Output image (flipped kernel)' : 'Output image (unflipped / cross-correlation)';
+      }
+
+      var effK = doFlip ? weights.slice().reverse() : weights.slice();
+      var sumProd = 0;
+      var parts = [];
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          var xx = selX + dx, yy = selY + dy;
+          var pv = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? 0 : inputImg[yy * W + xx];
+          var kw = effK[(dy + 1) * 3 + (dx + 1)];
+          var pr = CV.r(pv * kw);
+          sumProd += pr;
+          if (Math.abs(pr) > 1e-6) parts.push(CV.fmt(pv) + '&times;' + CV.fmt(kw) + '=' + CV.fmt(pr));
+        }
+      }
+      if (pixDetail) {
+        pixDetail.innerHTML = '<b>Pixel (' + selX + ', ' + selY + ')</b> &rarr; output = <span class="sy"><b>' + CV.fmt(CV.r(sumProd)) + '</b></span>' +
+          (parts.length ? ' <span class="muted">(' + parts.join(' + ') + ')</span>' : ' <span class="muted">(flat / zero response)</span>');
+      }
+    }
+
+    if (flipK) flipK.addEventListener('change', renderImg);
+
+    cvOut.addEventListener('click', function (ev) {
+      var rect = cvOut.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var px = Math.floor(((ev.clientX - rect.left) / rect.width) * W);
+      var py = Math.floor(((ev.clientY - rect.top) / rect.height) * H);
+      selX = Math.max(0, Math.min(W - 1, px));
+      selY = Math.max(0, Math.min(H - 1, py));
+      renderImg();
+    });
+
+    cvOut.addEventListener('keydown', function (ev) {
+      var handled = true;
+      if (ev.key === 'ArrowLeft') selX = Math.max(0, selX - 1);
+      else if (ev.key === 'ArrowRight') selX = Math.min(W - 1, selX + 1);
+      else if (ev.key === 'ArrowUp') selY = Math.max(0, selY - 1);
+      else if (ev.key === 'ArrowDown') selY = Math.min(H - 1, selY + 1);
+      else handled = false;
+      if (handled) {
+        ev.preventDefault();
+        renderImg();
+      }
+    });
+
+    renderImg();
+  }
+
+  /* --- Lab 5: Dice by repeated convolution (Part 4) --- */
+  function initDiceLab() {
+    var facesSel = byId('diceF');
+    var countInp = byId('diceN');
+    var countVal = byId('diceNv');
+    var outEl = byId('diceOut');
+    var readEl = byId('diceRead');
+    if (!facesSel || !countInp || !outEl || !readEl) return;
+
+    function renderDice() {
+      var faces = parseInt(facesSel.value, 10) || 6;
+      var nDice = parseInt(countInp.value, 10) || 2;
+      if (countVal) countVal.textContent = String(nDice);
+
+      var dist = CV.diceDist(faces, nDice);
+      var totalOutcomes = Math.pow(faces, nDice);
+      var maxP = Math.max.apply(null, dist.map(function (d) { return d.p; }));
+
+      var W = 620, H = 185, padL = 34, padR = 14, padT = 16, padB = 28;
+      var plotW = W - padL - padR;
+      var plotH = H - padT - padB;
+      var barStep = plotW / dist.length;
+      var barW = Math.max(6, Math.min(34, barStep * 0.72));
+      var barCol = cssVar('--sp');
+      var lineCol = cssVar('--line');
+      var textCol = cssVar('--muted');
+
+      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Probability distribution of dice sum">';
+      svg += '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH) + '" stroke="' + lineCol + '" stroke-width="1.2"/>';
+
+      dist.forEach(function (item, idx) {
+        var cx = padL + (idx + 0.5) * barStep;
+        var bh = maxP > 0 ? (item.p / maxP) * plotH : 0;
+        var by = padT + plotH - bh;
+        var ways = Math.round(item.p * totalOutcomes);
+        svg += '<g class="dice-bar" data-sum="' + item.s + '" data-ways="' + ways + '" data-total="' + totalOutcomes + '" data-prob="' + item.p.toFixed(4) + '" style="cursor:pointer">';
+        svg += '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, bh).toFixed(1) + '" fill="' + barCol + '" fill-opacity="0.82" rx="2"/>';
+        if (dist.length <= 24 || idx % 2 === 0) {
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="' + textCol + '" font-size="10" font-family="JetBrains Mono, monospace">' + item.s + '</text>';
+        }
+        svg += '</g>';
+      });
+      svg += '</svg>';
+      outEl.innerHTML = svg;
+
+      var peakItem = dist[Math.floor(dist.length / 2)];
+      var peakWays = Math.round(peakItem.p * totalOutcomes);
+      readEl.textContent = nDice + 'd' + faces + ' (' + totalOutcomes + ' equally likely rolls): sums run from ' + dist[0].s + ' to ' + dist[dist.length - 1].s + '. Most likely sum is ' + peakItem.s + ' with ' + peakWays + '/' + totalOutcomes + ' (' + (peakItem.p * 100).toFixed(1) + '%). Tap or hover any bar.';
+
+      outEl.querySelectorAll('.dice-bar').forEach(function (g) {
+        function showInfo() {
+          readEl.textContent = 'Sum = ' + g.getAttribute('data-sum') + ': ' + g.getAttribute('data-ways') + ' out of ' + g.getAttribute('data-total') + ' combinations (p \u2248 ' + g.getAttribute('data-prob') + ').';
+        }
+        g.addEventListener('mouseenter', showInfo);
+        g.addEventListener('click', showInfo);
+      });
+    }
+
+    facesSel.addEventListener('change', renderDice);
+    countInp.addEventListener('input', renderDice);
+    renderDice();
+  }
+
+  /* --- Lab 6: Continuous slide and overlap (Part 5) --- */
+  function initContLab() {
+    var presetsEl = byId('ctPresets');
+    var selX = byId('ctX');
+    var selH = byId('ctH');
+    var slider = byId('ctT2');
+    var outTv = byId('ctTv');
+    var playBtn = byId('ctPlay');
+    var canvas = byId('cvCont');
+    var trackEl = byId('ctTrack');
+    var msgEl = byId('ctMsg');
+    var readEl = byId('ctRead');
+    if (!selX || !selH || !slider || !canvas) return;
+
+    var ctPresets = [
+      { label: 'Pulse into exp decay', xw: '1', hk: 'exp', t: 0.6 },
+      { label: 'Two width-1 rects -> triangle', xw: '1', hk: '1', t: 1.0 },
+      { label: 'Width-2 & width-1 -> trapezoid', xw: '2', hk: '1', t: 1.5 }
+    ];
+
+    var playing = false;
+    var rafId = null;
+    var lastTs = 0;
+
+    function getHk() {
+      return selH.value === 'exp' ? 'exp' : parseFloat(selH.value);
+    }
+
+    if (presetsEl) {
+      ctPresets.forEach(function (pr) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.textContent = pr.label;
+        b.addEventListener('click', function () {
+          selX.value = pr.xw;
+          selH.value = pr.hk;
+          slider.value = String(pr.t);
+          renderCont();
+        });
+        presetsEl.appendChild(b);
+      });
+    }
+
+    function stopPlay() {
+      playing = false;
+      if (playBtn) {
+        playBtn.textContent = '\u25B6 Play';
+        playBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    function stepAnim(ts) {
+      if (!playing) return;
+      if (!lastTs) lastTs = ts;
+      var dt = (ts - lastTs) / 1000;
+      lastTs = ts;
+      var curT = parseFloat(slider.value) + dt * 0.9;
+      var maxT = parseFloat(slider.max);
+      if (curT > maxT) curT = parseFloat(slider.min);
+      slider.value = curT.toFixed(2);
+      renderCont();
+      rafId = requestAnimationFrame(stepAnim);
+    }
+
+    if (playBtn) {
+      playBtn.addEventListener('click', function () {
+        if (playing) {
+          stopPlay();
+        } else {
+          playing = true;
+          lastTs = 0;
+          playBtn.textContent = '\u23F8 Pause';
+          playBtn.setAttribute('aria-pressed', 'true');
+          rafId = requestAnimationFrame(stepAnim);
+        }
+      });
+    }
+
+    function renderCont() {
+      var xw = parseFloat(selX.value) || 1;
+      var hk = getHk();
+      var t = parseFloat(slider.value);
+      if (outTv) outTv.textContent = t.toFixed(2);
+
+      var yNow = CV.contY(xw, hk, t);
+      var reg = CV.contRegion(xw, hk, t);
+
+      var stageLabels = hk === 'exp'
+        ? ['t < 0: before pulse', '0 \u2264 t \u2264 W: rising', 't > W: decaying tail']
+        : ['t < 0: no overlap', 'Rising overlap', 'Full overlap', 'Falling overlap', 'Past end'];
+
+      if (trackEl) {
+        trackEl.innerHTML = stageLabels.map(function (lbl, i) {
+          return '<span class="' + (i === reg ? 'now' : '') + '">' + escapeHtml(lbl) + '</span>';
+        }).join('');
+      }
+
+      if (msgEl) {
+        if (hk === 'exp') {
+          if (t < 0) msgEl.textContent = 't < 0: flipped decay h(t \u2212 \u03c4) sits to the left of \u03c4 = 0. Zero overlap, so y(t) = 0.';
+          else if (t <= xw) msgEl.textContent = '0 \u2264 t \u2264 ' + xw + ': pulse is active; overlap runs from \u03c4 = 0 to \u03c4 = t, giving y(t) = 1 \u2212 e^{\u2212t}.';
+          else msgEl.textContent = 't > ' + xw + ': pulse has ended; overlap runs from \u03c4 = 0 to \u03c4 = ' + xw + ' and decays as e^{\u2212t}(e^{W} \u2212 1).';
+        } else {
+          msgEl.textContent = 'At t = ' + t.toFixed(2) + ', shaded purple overlap area gives y(' + t.toFixed(2) + ') = ' + CV.fmt(yNow) + '.';
+        }
+      }
+
+      if (readEl) {
+        var totalExpected = hk === 'exp' ? '1.000 (unit area under e^{-t})' : CV.fmt(xw * hk);
+        readEl.innerHTML =
+          '<div><b>Current output y(t)</b>' + CV.fmt(yNow) + '</div>' +
+          '<div><b>Current time t</b>' + t.toFixed(2) + '</div>' +
+          '<div><b>Expected total area</b>' + totalExpected + '</div>';
+      }
+
+      var rect = canvas.getBoundingClientRect();
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var cw = Math.max(300, Math.floor(rect.width || 640));
+      var ch = 340;
+      if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
+        canvas.width = cw * dpr;
+        canvas.height = ch * dpr;
+      }
+
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      var bgCol = cssVar('--bg');
+      var lineCol = cssVar('--line');
+      var textCol = cssVar('--muted');
+      var xCol = cssVar('--sx');
+      var hCol = cssVar('--sh');
+      var yCol = cssVar('--sy');
+      var pCol = cssVar('--sp');
+
+      ctx.fillStyle = bgCol;
+      ctx.fillRect(0, 0, cw, ch);
+
+      var padL = 42, padR = 16;
+      var plotW = cw - padL - padR;
+      var topY = 22, topH = 115;
+      var botY = 180, botH = 125;
+
+      var tauMin = -1.5, tauMax = 5.0;
+      function toX(val) { return padL + ((val - tauMin) / (tauMax - tauMin)) * plotW; }
+      function toTopY(val) { return topY + topH - Math.min(1.2, Math.max(0, val)) * (topH - 12); }
+
+      /* Top axis: x(tau) and h(t - tau) */
+      ctx.strokeStyle = lineCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, topY + topH);
+      ctx.lineTo(cw - padR, topY + topH);
+      ctx.stroke();
+
+      ctx.fillStyle = textCol;
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.fillText('Top: x(\u03c4) [blue] & h(t\u2212\u03c4) [orange] with overlap [purple]', padL, 14);
+
+      /* x(tau) rectangle on [0, xw] */
+      ctx.fillStyle = xCol + '28';
+      ctx.strokeStyle = xCol;
+      ctx.lineWidth = 2;
+      var x0Px = toX(0), xwPx = toX(xw), xTopPx = toTopY(1);
+      ctx.fillRect(x0Px, xTopPx, xwPx - x0Px, (topY + topH) - xTopPx);
+      ctx.strokeRect(x0Px, xTopPx, xwPx - x0Px, (topY + topH) - xTopPx);
+
+      /* h(t - tau) flipped & shifted to t */
+      ctx.beginPath();
+      ctx.strokeStyle = hCol;
+      ctx.lineWidth = 2;
+      var steps = 220;
+      for (var i = 0; i <= steps; i++) {
+        var tau = tauMin + (i / steps) * (tauMax - tauMin);
+        var age = t - tau;
+        var hv = 0;
+        if (age >= 0) {
+          hv = hk === 'exp' ? Math.exp(-age) : (age <= hk ? 1 : 0);
+        }
+        var px = toX(tau), py = toTopY(hv);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      /* Shaded overlap x(tau) * h(t - tau) */
+      ctx.beginPath();
+      ctx.moveTo(toX(tauMin), topY + topH);
+      for (var i = 0; i <= steps; i++) {
+        var tau = tauMin + (i / steps) * (tauMax - tauMin);
+        var xv = (tau >= 0 && tau <= xw) ? 1 : 0;
+        var age = t - tau;
+        var hv = age >= 0 ? (hk === 'exp' ? Math.exp(-age) : (age <= hk ? 1 : 0)) : 0;
+        var prod = xv * hv;
+        ctx.lineTo(toX(tau), toTopY(prod));
+      }
+      ctx.lineTo(toX(tauMax), topY + topH);
+      ctx.closePath();
+      ctx.fillStyle = pCol + '55';
+      ctx.fill();
+
+      /* Bottom axis: y(t) traced up to current t */
+      ctx.strokeStyle = lineCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, botY + botH);
+      ctx.lineTo(cw - padR, botY + botH);
+      ctx.stroke();
+
+      ctx.fillStyle = textCol;
+      ctx.fillText('Bottom: output y(t) [green] traced up to t = ' + t.toFixed(2), padL, botY - 10);
+
+      var yMaxScale = hk === 'exp' ? 1.15 : Math.max(1.2, Math.min(xw, typeof hk === 'number' ? hk : 1) * 1.15);
+      function toBotY(val) { return botY + botH - Math.min(1.2, Math.max(0, val / yMaxScale)) * (botH - 12); }
+
+      ctx.beginPath();
+      ctx.strokeStyle = yCol;
+      ctx.lineWidth = 2.4;
+      var started = false;
+      for (var i = 0; i <= steps; i++) {
+        var tsVal = tauMin + (i / steps) * (tauMax - tauMin);
+        if (tsVal > t) break;
+        var yv = CV.contY(xw, hk, tsVal);
+        var bx = toX(tsVal), by = toBotY(yv);
+        if (!started) { ctx.moveTo(bx, by); started = true; }
+        else ctx.lineTo(bx, by);
+      }
+      ctx.stroke();
+
+      var curXpx = toX(t);
+      ctx.strokeStyle = pCol;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(curXpx, topY);
+      ctx.lineTo(curXpx, botY + botH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = yCol;
+      ctx.beginPath();
+      ctx.arc(curXpx, toBotY(yNow), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    selX.addEventListener('change', renderCont);
+    selH.addEventListener('change', renderCont);
+    slider.addEventListener('input', renderCont);
+    window.addEventListener('resize', renderCont, { passive: true });
+    renderCont();
+  }
+
+  /* --- Part 6 Quick Reference & Part 7 Common Mistakes --- */
+  function initReferenceAndMistakes() {
+    var refTabs = byId('refTabs');
+    var panels = {
+      lti: byId('refLti'),
+      sp: byId('refSp'),
+      readh: byId('refReadh'),
+      props: byId('refProps')
+    };
+
+    if (refTabs) {
+      refTabs.querySelectorAll('[role="tab"]').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var key = tab.getAttribute('data-ref');
+          refTabs.querySelectorAll('[role="tab"]').forEach(function (t) {
+            t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+          });
+          Object.keys(panels).forEach(function (k) {
+            if (panels[k]) panels[k].hidden = (k !== key);
+          });
+          if (panels[key]) window.typesetMath(panels[key]);
+        });
+      });
+    }
+
+    var ltiItems = [
+      { lti: true, name: 'Echo in a hall', why: 'Superposition holds: two claps produce the sum of their echo patterns, delayed to when each clap occurs.' },
+      { lti: true, name: '3-sample moving average', why: 'Weighted sum of recent samples with fixed weights; scaling or shifting input scales or shifts output.' },
+      { lti: false, name: 'Squaring y[n] = (x[n])^2', why: 'Doubling the input quadruples the output instead of doubling it, so scaling linearity fails.' },
+      { lti: false, name: 'Clipping amplifier', why: 'Large inputs hit the rail and stop growing proportionally, breaking linearity.' },
+      { lti: false, name: 'Time-varying gain knob', why: 'Turning the gain knob over time changes the rule depending on when the input arrives (not time-invariant).' }
+    ];
+
+    var ltiChips = byId('ltiChips');
+    var ltiList = byId('ltiList');
+    var curLtiFilter = 'all';
+
+    function renderLti() {
+      if (!ltiList) return;
+      var filtered = ltiItems.filter(function (it) {
+        if (curLtiFilter === 'yes') return it.lti;
+        if (curLtiFilter === 'no') return !it.lti;
+        return true;
+      });
+      ltiList.innerHTML = filtered.map(function (it) {
+        var pill = it.lti
+          ? '<span class="pill yes">LTI</span>'
+          : '<span class="pill no">Not LTI</span>';
+        return '<details class="ref"><summary>' + pill + '<span>' + escapeHtml(it.name) + '</span></summary><p>' + escapeHtml(it.why) + '</p></details>';
+      }).join('');
+    }
+
+    if (ltiChips) {
+      ltiChips.querySelectorAll('.chip').forEach(function (ch) {
+        ch.addEventListener('click', function () {
+          curLtiFilter = ch.getAttribute('data-f') || 'all';
+          ltiChips.querySelectorAll('.chip').forEach(function (c) {
+            c.setAttribute('aria-pressed', c === ch ? 'true' : 'false');
+          });
+          renderLti();
+        });
+      });
+    }
+    renderLti();
+
+    var sp1 = byId('sp1');
+    var sp2 = byId('sp2');
+    var spErr = byId('spErr');
+    var spOut = byId('spOut');
+
+    function renderSp() {
+      if (!sp1 || !sp2 || !spOut) return;
+      var p1 = CV.parseSeq(sp1.value, 6);
+      var p2 = CV.parseSeq(sp2.value, 6);
+      if (!p1.ok || !p2.ok) {
+        if (spErr) spErr.textContent = (!p1.ok ? 'h_1: ' + p1.err + ' ' : '') + (!p2.ok ? 'h_2: ' + p2.err : '');
+        return;
+      }
+      if (spErr) spErr.textContent = '';
+      var ser = CV.conv(p1.arr, p2.arr);
+      var par = CV.add(p1.arr, p2.arr);
+      spOut.innerHTML =
+        '<div class="card"><h4>In series (h_1 * h_2)</h4><p class="mono sy"><b>' + escapeHtml(CV.fmtList(ser)) + '</b></p><p class="small muted">Output of system 1 feeds system 2; commutative.</p></div>' +
+        '<div class="card"><h4>In parallel (h_1 + h_2)</h4><p class="mono sx"><b>' + escapeHtml(CV.fmtList(par)) + '</b></p><p class="small muted">Same input fed to both; outputs added together.</p></div>';
+      window.typesetMath(spOut);
+    }
+
+    if (sp1 && sp2) {
+      sp1.addEventListener('input', renderSp);
+      sp2.addEventListener('input', renderSp);
+      renderSp();
+    }
+
+    var mistakes = [
+      { kind: 'discrete', title: 'Forgetting to flip h before sliding', fix: 'Sliding h without flipping computes cross-correlation, not convolution. Flip h (or the shorter signal) first.' },
+      { kind: 'discrete', title: 'Wrong output length or dropping tails', fix: 'Convolving length N and length M lists produces N + M \u2212 1 samples; check sum(y) = sum(x)\u00b7sum(h).' },
+      { kind: 'discrete', title: 'Mis-aligned starting index', fix: 'If x starts at n_1 and h starts at n_2, the convolution starts at n_1 + n_2.' },
+      { kind: 'discrete', title: 'Treating * as pointwise multiplication', fix: 'x * h mixes indices across shifts; pointwise product at n is x[n]h[n] and stays length N.' },
+      { kind: 'continuous', title: 'Mixing up t and \u03c4 in the integral', fix: 'Hold output time t fixed while sweeping dummy variable \u03c4 along the horizontal axis.' },
+      { kind: 'continuous', title: 'Using one integration interval for all t', fix: 'Break into regions wherever overlap starts, changes shape, or ends as t increases.' }
+    ];
+
+    var mistChips = byId('mistChips');
+    var mistList = byId('mistList');
+    var curMistFilter = 'all';
+
+    function renderMistakes() {
+      if (!mistList) return;
+      var items = mistakes.filter(function (m) {
+        return curMistFilter === 'all' || m.kind === curMistFilter;
+      });
+      mistList.innerHTML = items.map(function (m) {
+        return '<details class="ref"><summary><span class="pill k">' + escapeHtml(m.kind) + '</span><span>' + escapeHtml(m.title) + '</span></summary><p>' + escapeHtml(m.fix) + '</p></details>';
+      }).join('');
+    }
+
+    if (mistChips) {
+      mistChips.querySelectorAll('.chip').forEach(function (ch) {
+        ch.addEventListener('click', function () {
+          curMistFilter = ch.getAttribute('data-f') || 'all';
+          mistChips.querySelectorAll('.chip').forEach(function (c) {
+            c.setAttribute('aria-pressed', c === ch ? 'true' : 'false');
+          });
+          renderMistakes();
+        });
+      });
+    }
+    renderMistakes();
+  }
+
+  /* --- Stop and Try + Practice Problems (S1..S8 and Q1..Q10) --- */
+  function initTryAndPractice() {
+    var specs = {
+      S1: {
+        tag: 'Stop and try',
+        q: '<p>In the medicine example, one tablet gives 4 units after 1 hour, 2 units after 2 hours, and 1 unit after 3 hours. You take one tablet at hour 0 and another at hour 1. What is the total concentration at hour 2?</p>',
+        type: 'number',
+        label: 'Concentration at hour 2 (units)',
+        answer: 6,
+        hints: [
+          'At hour 2, the tablet taken at hour 0 is 2 hours old (2 units).',
+          'At hour 2, the tablet taken at hour 1 is 1 hour old (4 units).'
+        ],
+        sol: 'First dose at t=0 has age 2 -> 2 units. Second dose at t=1 has age 1 -> 4 units. Total = 2 + 4 = 6 units.'
+      },
+      S2: {
+        tag: 'Stop and try',
+        q: '<p>Convolve <span class="mi">[1, 2]</span> with <span class="mi">[1, 1]</span> using polynomials: <span class="mi">(1 + 2t)(1 + t)</span>. Write the output list from lowest power to highest.</p>',
+        type: 'list',
+        label: 'Output list y[n]',
+        answer: [1, 3, 2],
+        hints: [
+          'Expand (1 + 2t)(1 + t) = 1\u00b71 + (2 + 1)t + 2t\u00b2.',
+          'Read off the coefficients of 1, t, and t\u00b2 into a list.'
+        ],
+        sol: '(1 + 2t)(1 + t) = 1 + 3t + 2t\u00b2, giving [1, 3, 2]. Sum check: 3 \u00d7 2 = 6 = 1 + 3 + 2.'
+      },
+      S3: {
+        tag: 'Stop and try',
+        q: '<p>Use scale and stack to convolve <span class="mi">x = [2, 1]</span> with <span class="mi">h = [1, 3, 2]</span>.</p>',
+        type: 'list',
+        label: 'Output list y[n]',
+        answer: [2, 7, 7, 2],
+        hints: [
+          'Copy 1 (from x[0]=2): 2\u00d7[1, 3, 2, 0] = [2, 6, 4, 0].',
+          'Copy 2 (from x[1]=1, shifted by 1): [0, 1, 3, 2]. Add column by column.'
+        ],
+        sol: '[2, 6, 4, 0] + [0, 1, 3, 2] = [2, 7, 7, 2]. Length 2+3\u22121=4; total 3\u00d76=18.'
+      },
+      S4: {
+        tag: 'Stop and try',
+        q: '<p>Convolve <span class="mi">x = [1, 3, 2]</span> with <span class="mi">h = [1, 1]</span> (a two-point sum).</p>',
+        type: 'list',
+        label: 'Output list y[n]',
+        answer: [1, 4, 5, 2],
+        hints: [
+          'Flipping [1, 1] gives [1, 1]; each output adds current and previous input sample.',
+          'Check length 3 + 2 \u2212 1 = 4 and total 6 \u00d7 2 = 12.'
+        ],
+        sol: 'y[0]=1, y[1]=1+3=4, y[2]=3+2=5, y[3]=2 -> [1, 4, 5, 2].'
+      },
+      S5: {
+        tag: 'Stop and try',
+        q: '<p>Apply kernel <span class="mi">[-1, 0, +1]</span> to the pixel row <span class="mi">[20, 20, 20, 5, 5, 5]</span> at interior positions 1..4. What is the output at position 2 (just before the step from 20 to 5)?</p>',
+        type: 'number',
+        label: 'Output at index 2',
+        answer: -15,
+        hints: [
+          'At position 2, left neighbour is index 1 (brightness 20) and right neighbour is index 3 (brightness 5).',
+          'Compute (\u22121)\u00d720 + 0\u00d720 + (+1)\u00d75.'
+        ],
+        sol: '\u221220 + 5 = \u221215. Because brightness drops from 20 to 5, the sign is negative.'
+      },
+      S6: {
+        tag: 'Stop and try',
+        q: '<p>Convolve a unit pulse on <span class="mi">0 \u2264 t \u2264 1</span> with itself. What is the peak height of the resulting triangle?</p>',
+        type: 'number',
+        label: 'Peak height',
+        answer: 1,
+        hints: [
+          'The two rectangles each have height 1 and width 1.',
+          'Maximum overlap occurs at t = 1, where the full width 1 overlaps at height 1.'
+        ],
+        sol: 'Peak overlap occurs at t = 1 with area/height 1; rises linearly on [0, 1] and falls on [1, 2] to width 2.'
+      },
+      S7: {
+        tag: 'Stop and try',
+        q: '<p>A system has <span class="mi">h = [1, 1]</span>. Feed it a step <span class="mi">x = [1, 1, 1, 1]</span> (first four samples starting at n=0). What are the first four output samples?</p>',
+        type: 'list',
+        label: 'First 4 output values',
+        answer: [1, 2, 2, 2],
+        hints: [
+          'At n=0 only x[0]=1 is active; for n \u2265 1, two ones overlap each step.',
+          'Each output sums the current and previous step sample.'
+        ],
+        sol: 'y[0]=1, y[1]=1+1=2, y[2]=1+1=2, y[3]=1+1=2 -> [1, 2, 2, 2].'
+      },
+      S8: {
+        tag: 'Stop and try',
+        q: '<p>Two series systems have <span class="mi">h_1 = [1, 1]</span> and <span class="mi">h_2 = [1, 2]</span>. What is the combined impulse response <span class="mi">h_1 * h_2</span>?</p>',
+        type: 'list',
+        label: 'Combined impulse response',
+        answer: [1, 3, 2],
+        hints: [
+          'Series combination means convolving h_1 and h_2.',
+          'Check length 2 + 2 \u2212 1 = 3 and total (1+1)(1+2) = 6.'
+        ],
+        sol: '[1, 1] * [1, 2] = [1, 3, 2]. Total = 1 + 3 + 2 = 6.'
+      },
+
+      Q1: {
+        tag: 'Problem 1',
+        q: '<p><b>Polynomial trick.</b> Convolve <span class="mi">x = [1, 2, 1]</span> with <span class="mi">h = [1, 1]</span>.</p>',
+        type: 'list',
+        label: 'Output y[n]',
+        answer: [1, 3, 3, 1],
+        hints: ['Multiply (1 + 2t + t\u00b2)(1 + t).', 'Length is 3 + 2 \u2212 1 = 4; total is 4 \u00d7 2 = 8.'],
+        sol: '[1, 3, 3, 1]. (1 + 2t + t\u00b2)(1 + t) = 1 + 3t + 3t\u00b2 + t\u00b3. Total = 8.'
+      },
+      Q2: {
+        tag: 'Problem 2',
+        q: '<p><b>Scale and stack.</b> Convolve <span class="mi">x = [2, 1]</span> with <span class="mi">h = [1, 3, 2]</span>.</p>',
+        type: 'list',
+        label: 'Output y[n]',
+        answer: [2, 7, 7, 2],
+        hints: ['Sum 2\u00b7[1, 3, 2, 0] and [0, 1, 3, 2].', 'Total should be 3 \u00d7 6 = 18.'],
+        sol: '[2, 7, 7, 2]. Length 4, total 18.'
+      },
+      Q3: {
+        tag: 'Problem 3',
+        q: '<p><b>Flip and slide.</b> Convolve <span class="mi">x = [1, 2, 3]</span> with <span class="mi">h = [1, 0, \u22121]</span>.</p>',
+        type: 'list',
+        label: 'Output y[n]',
+        answer: [1, 2, 2, -2, -3],
+        hints: ['y[n] = x[n] \u2212 x[n\u22122] with zero outside indices.', 'Length is 3 + 3 \u2212 1 = 5; total is 6 \u00d7 0 = 0.'],
+        sol: '[1, 2, 2, \u22122, \u22123]. Acts as a difference / slope detector; sum is 0.'
+      },
+      Q4: {
+        tag: 'Problem 4',
+        q: '<p><b>Smoothing.</b> A two-point moving average <span class="mi">h = [0.5, 0.5]</span> acts on <span class="mi">x = [2, 4, 6, 8, 10]</span>. Find <span class="mi">y[n]</span>.</p>',
+        type: 'list',
+        label: 'Output y[n]',
+        answer: [1, 3, 5, 7, 9, 5],
+        hints: ['Output length is 5 + 2 \u2212 1 = 6.', 'At n=5, only x[4]=10 overlaps 0.5, giving 5.'],
+        sol: '[1, 3, 5, 7, 9, 5]. Six samples because the system remembers the final sample for one extra step.'
+      },
+      Q5: {
+        tag: 'Problem 5',
+        q: '<p><b>Shift &amp; commute.</b> For <span class="mi">x = [1, 3, 2]</span>, convolve <span class="mi">x</span> with <span class="mi">h = [2, 1]</span>.</p>',
+        type: 'list',
+        label: 'Output (x * [2, 1])[n]',
+        answer: [2, 7, 7],
+        hints: ['Length is 3 + 2 \u2212 1 = 4? Wait: x=[1,3,2] (len 3) and h=[2,1] (len 2) gives length 4!', 'Compute 1\u00b7[2,1,0,0] + 3\u00b7[0,2,1,0] + 2\u00b7[0,0,2,1].'],
+        sol: '[2, 7, 7, 2] (4 samples: y[0]=2, y[1]=1+6=7, y[2]=3+4=7, y[3]=2).'
+      },
+      Q6: {
+        tag: 'Problem 6',
+        q: '<p><b>Probability.</b> Two fair 4-sided dice (faces 1..4) are rolled. What is the probability that their sum is 5? (Enter as fraction like <code>1/4</code> or decimal <code>0.25</code>.)</p>',
+        type: 'number',
+        label: 'P(sum = 5)',
+        answer: 0.25,
+        hints: ['Total outcomes = 4 \u00d7 4 = 16.', 'Pairs summing to 5: (1,4), (2,3), (3,2), (4,1) -> 4 ways out of 16.'],
+        sol: '4 / 16 = 1/4 = 0.25.'
+      },
+      Q7: {
+        tag: 'Problem 7',
+        q: '<p><b>Bookkeeping.</b> Signal <span class="mi">x</span> has 50 samples starting at <span class="mi">n = 10</span> (so indices 10..59). Signal <span class="mi">h</span> has 8 samples starting at <span class="mi">n = \u22122</span> (indices \u22122..5). What is the starting index of <span class="mi">y = x * h</span>?</p>',
+        type: 'number',
+        label: 'Start index of y',
+        answer: 8,
+        hints: ['Start indices add: n_start = 10 + (\u22122).', 'End index is 59 + 5 = 64, giving 57 samples total.'],
+        sol: 'Start index = 10 + (\u22122) = 8 (ending at 64, total 57 samples).'
+      },
+      Q8: {
+        tag: 'Problem 8',
+        q: '<p><b>Continuous shapes.</b> Convolve a rectangle of height 1 on [0, 2] with a rectangle of height 1 on [0, 1]. What is the total width of the output?</p>',
+        type: 'number',
+        label: 'Total width (seconds)',
+        answer: 3,
+        hints: ['Widths of convolved shapes add: 2 + 1.', 'Peak height is 1 on [1, 2]; total area is 2 \u00d7 1 = 2.'],
+        sol: 'Width = 2 + 1 = 3 seconds (trapezoid from t=0 to t=3, peak height 1, area 2).'
+      },
+      Q9: {
+        tag: 'Problem 9',
+        q: '<p><b>Series systems.</b> Two systems in series have <span class="mi">h_1 = [1, 2]</span> and <span class="mi">h_2 = [1, \u22121]</span>. Find the combined impulse response.</p>',
+        type: 'list',
+        label: 'Combined impulse response',
+        answer: [1, 1, -2],
+        hints: ['Multiply (1 + 2t)(1 \u2212 t).', 'Check sum: (1 + 2)(1 \u2212 1) = 3 \u00d7 0 = 0.'],
+        sol: '[1, 1, \u22122]. (1 + 2t)(1 \u2212 t) = 1 + t \u2212 2t\u00b2.'
+      },
+      Q10: {
+        tag: 'Problem 10',
+        q: '<p><b>Explain it.</b> A friend says &ldquo;convolution is just adding two signals&rdquo;. For <span class="mi">x = [1, 1, 1]</span> and <span class="mi">h = [1, 1, 1]</span>, how many samples does <span class="mi">x * h</span> have?</p>',
+        type: 'number',
+        label: 'Number of samples in x * h',
+        answer: 5,
+        hints: ['Addition gives 3 samples [2, 2, 2] at the same indices.', 'Length rule: 3 + 3 \u2212 1 = 5 samples [1, 2, 3, 2, 1].'],
+        sol: '5 samples ([1, 2, 3, 2, 1]) vs 3 samples for addition ([2, 2, 2]), because convolution combines across shifts.'
+      }
+    };
+
+    /* Fix Q5 answer to [2, 7, 7, 2] */
+    specs.Q5.answer = [2, 7, 7, 2];
+
+    var qSolved = {};
+    for (var qIdx = 1; qIdx <= 10; qIdx++) qSolved['Q' + qIdx] = false;
+
+    function renderLadder() {
+      var lad = byId('ladder');
+      if (!lad) return;
+      var rungs = [
+        { code: 'Q1\u2013Q3', title: 'Core computation', desc: 'Polynomials, scale-and-stack, and flip-and-slide', keys: ['Q1', 'Q2', 'Q3'] },
+        { code: 'Q4\u2013Q7', title: 'Interpretation & checks', desc: 'Smoothing, shifts, probability sums, and index bookkeeping', keys: ['Q4', 'Q5', 'Q6', 'Q7'] },
+        { code: 'Q8\u2013Q10', title: 'Shapes, series & explanation', desc: 'Continuous overlap, cascaded systems, and why it is not addition', keys: ['Q8', 'Q9', 'Q10'] }
+      ];
+
+      lad.innerHTML = rungs.map(function (r) {
+        var doneCount = r.keys.filter(function (k) { return qSolved[k]; }).length;
+        var pct = Math.round((doneCount / r.keys.length) * 100);
+        var full = doneCount === r.keys.length;
+        return '<div class="rung' + (full ? ' full' : '') + '">' +
+          '<div class="n">' + escapeHtml(r.code) + '<br>' + doneCount + '/' + r.keys.length + '</div>' +
+          '<div><b>' + escapeHtml(r.title) + '</b><span class="d">' + escapeHtml(r.desc) + '</span></div>' +
+          '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+          '</div>';
+      }).join('');
+    }
+
+    function mountPrompt(el, id, spec) {
+      if (!el || !spec) return;
+      var hintIdx = 0;
+      var solVisible = false;
+
+      el.innerHTML =
+        '<div class="try-head"><span class="tag">' + escapeHtml(spec.tag) + '</span><span class="state" id="st-' + id + '">Unchecked</span></div>' +
+        '<div class="try-q">' + spec.q + '</div>' +
+        '<div class="tf"><label for="inp-' + id + '">' + escapeHtml(spec.label) + '</label>' +
+        '<input type="text" id="inp-' + id + '" autocomplete="off" spellcheck="false">' +
+        '<div class="msg" id="msg-' + id + '" role="status" aria-live="polite"></div></div>' +
+        '<div class="try-actions">' +
+        '<button type="button" class="btn" id="chk-' + id + '">Check</button>' +
+        '<button type="button" class="btn ghost" id="hnt-' + id + '">Hint (' + spec.hints.length + ')</button>' +
+        '<button type="button" class="btn ghost" id="sol-' + id + '">Worked solution</button>' +
+        '</div>' +
+        '<ul class="try-hints" id="hlist-' + id + '"></ul>' +
+        '<div class="try-sol" id="solbox-' + id + '" hidden><span class="lab-s">Solution: </span>' + escapeHtml(spec.sol) + '</div>';
+
+      var inp = byId('inp-' + id);
+      var msg = byId('msg-' + id);
+      var st = byId('st-' + id);
+      var chkBtn = byId('chk-' + id);
+      var hntBtn = byId('hnt-' + id);
+      var solBtn = byId('sol-' + id);
+      var hlist = byId('hlist-' + id);
+      var solbox = byId('solbox-' + id);
+
+      function markSolved(ok) {
+        if (inp) {
+          inp.classList.remove('ok', 'bad');
+          inp.classList.add(ok ? 'ok' : 'bad');
+        }
+        if (st) {
+          st.textContent = ok ? 'Correct' : 'Try again';
+          st.className = ok ? 'state ok' : 'state';
+        }
+        if (msg) {
+          msg.innerHTML = ok
+            ? '<span class="good">Nice work \u2014 matches the expected answer.</span>'
+            : '<span class="bad">Not quite right yet. Check your arithmetic or open a hint.</span>';
+        }
+        if (/^Q\d+$/.test(id)) {
+          qSolved[id] = !!ok;
+          renderLadder();
+        }
+      }
+
+      if (chkBtn && inp) {
+        chkBtn.addEventListener('click', function () {
+          if (spec.type === 'number') {
+            var val = CV.parseNum(inp.value);
+            markSolved(isFinite(val) && Math.abs(val - spec.answer) < 1e-4);
+          } else {
+            var parsed = CV.parseSeq(inp.value, 16);
+            markSolved(parsed.ok && CV.sameList(parsed.arr, spec.answer));
+          }
+        });
+      }
+
+      if (hntBtn && hlist) {
+        hntBtn.addEventListener('click', function () {
+          if (hintIdx < spec.hints.length) {
+            var li = document.createElement('li');
+            li.textContent = spec.hints[hintIdx];
+            hlist.appendChild(li);
+            hintIdx += 1;
+            hntBtn.textContent = hintIdx < spec.hints.length ? 'Hint (' + (spec.hints.length - hintIdx) + ' left)' : 'No more hints';
+            if (hintIdx >= spec.hints.length) hntBtn.disabled = true;
+            window.typesetMath(hlist);
+          }
+        });
+      }
+
+      if (solBtn && solbox) {
+        solBtn.addEventListener('click', function () {
+          solVisible = !solVisible;
+          solbox.hidden = !solVisible;
+          solBtn.textContent = solVisible ? 'Hide solution' : 'Worked solution';
+          if (solVisible) window.typesetMath(solbox);
+        });
+      }
+
+      window.typesetMath(el);
+    }
+
+    document.querySelectorAll('.try[data-id]').forEach(function (el) {
+      var id = el.getAttribute('data-id');
+      if (id && specs[id]) mountPrompt(el, id, specs[id]);
+    });
+
+    var practiceContainer = byId('practice');
+    if (practiceContainer) {
+      for (var q = 1; q <= 10; q++) {
+        var qKey = 'Q' + q;
+        var box = document.createElement('div');
+        box.className = 'try';
+        box.setAttribute('data-id', qKey);
+        practiceContainer.appendChild(box);
+        mountPrompt(box, qKey, specs[qKey]);
+      }
+    }
+
+    renderLadder();
+  }
+
+  /* --- Part 9: Copy Summary --- */
+  function initCopySummary() {
+    var btn = byId('copySummary');
+    var msg = byId('copyMsg');
+    var sheet = byId('sheet');
+    if (!btn || !sheet) return;
+
+    btn.addEventListener('click', function () {
+      var text = [
+        'CONVOLUTION CHEAT SHEET',
+        'In one sentence: Convolution takes an input and a response pattern, gives every input value its own scaled, delayed copy of that pattern, and adds all the copies together.',
+        'Discrete: y[n] = sum_k x[k] h[n - k]',
+        'Continuous: y(t) = integral x(tau) h(t - tau) dtau',
+        'Frequency domain: Y(w) = X(w) H(w)',
+        'Checks: length N + M - 1 (discrete) or widths add (continuous); total sum(y) = sum(x) * sum(h); start index adds.',
+        'LTI: linearity + time-invariance -> output = input * impulse response. Series: h1 * h2; Parallel: h1 + h2.'
+      ].join('\n');
+
+      var copied = false;
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) {}
+
+      if (msg) {
+        msg.textContent = copied ? 'Copied cheat sheet to clipboard.' : 'Select text in the cheat sheet to copy.';
+      }
+    });
+  }
+
+  /* --- Boot --- */
+  function boot() {
+    buildChrome();
+    initMedLab();
+    initCmpLab();
+    initExplorer();
+    initImageLab();
+    initDiceLab();
+    initContLab();
+    initReferenceAndMistakes();
+    initTryAndPractice();
+    initCopySummary();
+    window.typesetMath(document.body);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>
