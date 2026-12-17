@@ -894,23 +894,6 @@ var CV = (function () {
   function cssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
-   function wrapMathNodes(root) {
-    var container = root || document.body;
-    if (!container || !container.querySelectorAll) return;
-    container.querySelectorAll('.mi, .md').forEach(function (el) {
-      if (el.querySelector('.mjx-chtml, .mjx-svg, mjx-container')) return;
-      var raw = el.dataset.rawTex || el.textContent.trim();
-      if (!raw) return;
-      el.dataset.rawTex = raw;
-      var isDisp = el.classList.contains('md');
-      var openDelim = isDisp ? '\\[' : '\\(';
-      var closeDelim = isDisp ? '\\]' : '\\)';
-      var txt = el.textContent.trim();
-      if (!(txt.indexOf(openDelim) === 0 && txt.lastIndexOf(closeDelim) === txt.length - closeDelim.length && txt.length >= openDelim.length + closeDelim.length)) {
-        el.textContent = openDelim + raw + closeDelim;
-      }
-    });
-  }
 
   function typesetMath(root) {
     try {
@@ -982,7 +965,6 @@ var CV = (function () {
 
     ttHtml += '<tr><td colspan="3"><b>Total estimated lesson time</b></td><td class="mono"><b>~' + totalMins + ' min</b></td></tr>';
     tt.innerHTML = ttHtml;
-     typsetMath(tt);
 
     document.querySelectorAll('input[data-done]').forEach(function (box) {
       box.addEventListener('change', function () {
@@ -1184,7 +1166,6 @@ var CV = (function () {
     inX.addEventListener('input', renderCmp);
     inH.addEventListener('input', renderCmp);
     renderCmp();
-     typesetMath(document.getElementById('cmpPairs') ? document.getElementById('cmpPairs').closest('.panel') : document.body);
   }
 
   /* --- Lab 3: Discrete convolution explorer --- */
@@ -1358,7 +1339,6 @@ var CV = (function () {
       checksEl.innerHTML =
         '<div><span class="tick">\u2713</span><span><b>Length check:</b> ' + x.length + ' + ' + h.length + ' \u2212 1 = <b>' + expLen + '</b> samples (actual: ' + y.length + ').</span></div>' +
         '<div><span class="' + (sumOk ? 'tick' : 'cross') + '">' + (sumOk ? '\u2713' : '\u2717') + '</span><span><b>Total check:</b> sum(x) \u00d7 sum(h) = ' + CV.fmt(sxSum) + ' \u00d7 ' + CV.fmt(shSum) + ' = <b>' + CV.fmt(prodSum) + '</b>; sum(y) = <b>' + CV.fmt(sySum) + '</b>.</span></div>';
-       typesetMath(document.getElementById('explorer'));
     }
 
     inX.addEventListener('input', updateFromInputs);
@@ -1829,11 +1809,9 @@ var CV = (function () {
         curLtiFilter = ch.dataset.f;
         ltiChips.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', c === ch ? 'true' : 'false'); });
         renderLtiList();
-         typesetMath(ltiList);
       });
     });
     renderLtiList();
-     typesetMath(ltiList);
 
     var sp1 = document.getElementById('sp1');
     var sp2 = document.getElementById('sp2');
@@ -1903,11 +1881,9 @@ var CV = (function () {
         curMistFilter = ch.dataset.f;
         mistChips.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', c === ch ? 'true' : 'false'); });
         renderMistakes();
-         typesetMath(mistList);
       });
     });
     renderMistakes();
-     typesetMath(mistList);
   }
 
   /* --- Stop and Try + Practice Problems (S1..S8 and Q1..Q10) --- */
@@ -2140,7 +2116,6 @@ var CV = (function () {
             hintsEl.appendChild(li);
             hintStep += 1;
             if (hintStep >= spec.hints.length) hintBtn.disabled = true;
-            typesetMath(container);
           }
         });
       }
@@ -2149,10 +2124,7 @@ var CV = (function () {
         solShown = !solShown;
         solEl.hidden = !solShown;
         this.textContent = solShown ? 'Hide solution' : 'Worked solution';
-         if (solShown) typesetMath(solEl);
       });
-
-       typesetMath(container);
     }
 
     document.querySelectorAll('.try[data-id]').forEach(function (el) {
@@ -2235,7 +2207,7 @@ var CV = (function () {
     initReferenceAndMistakes();
     initTryAndPractice();
     initCopySummary();
-    typesetMath(document.body);
+    renderMathIn(document.body);
   });
 })();
 </script>
